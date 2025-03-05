@@ -1,0 +1,294 @@
+'''
+The aim of this module is to set up the connections to SF and SQL servers (and the credentials when running locally)
+'''
+import os
+import sys
+import pandas as pd
+from snowflake.snowpark import Session
+import snowflake.connector as SF_CONNECTOR
+from snowflake.connector.pandas_tools import write_pandas
+
+class SF_Connection:
+    """
+    A class for establishing and managing a connection to Snowflake.
+
+    Attributes:
+        database (str): The Snowflake database name.
+        schema (str): The Snowflake schema to use.
+        warehouse (str): The Snowflake warehouse to use.
+        role (str): The Snowflake role to assume.
+        running (str): Mode of running ('locally' or server; default is server).
+    """
+
+    def __init__(self, database, schema, warehouse, role):
+        self.database = database
+        self.schema = schema
+        self.wh = warehouse
+        self.role = role
+        self.connection = self._create_connection()
+
+    def _create_connection(self):
+        """
+        Creates a Snowflake connection based on the environment.
+
+        Returns:
+            connection (object): A Snowflake connection object.
+        """
+        account='gildan.east-us-2.azure'
+   
+        # Case 1: Locally running and using ExternalBrowser authentication
+        if sys.platform == 'win32' or sys.platform == 'darwin':  # Windows or macOS
+            # Get the current logged-in user
+            user = os.getlogin()
+            print(f"Logged-in user: {user}")
+            try:
+                print("Attempting to connect using ExternalBrowser authentication...")
+                connection = SF_CONNECTOR.connect(
+                    user=user+'@gildan.com',
+                    account=account,
+                    database=self.database,
+                    schema=self.schema,
+                    warehouse=self.wh,
+                    role=self.role,
+                    authenticator='externalbrowser'
+                )
+                print("Connection successful!")
+                return connection
+            except Exception as e:
+                print(f"Error while connecting: {e}")
+        
+        # Case 2: Linux server with Username and Password
+        elif sys.platform == 'linux':
+            user=os.environ['SF_USERNAME']
+            password=os.environ['SF_PASSWORD']
+            
+            try:
+                print("Attempting to connect using Username/Password authentication...")
+        
+                connection = SF_CONNECTOR.connect(
+                    account=account,
+                    user=user,
+                    password=password,
+                    database=self.database,
+                    schema=self.schema,
+                    warehouse=self.wh,
+                    role=self.role
+                )
+                print("Connection successful!")
+                return connection
+            except Exception as e:
+                print(f"Error while connecting: {e}")
+        else:
+            print("Unsupported platform for Snowflake connection.")
+
+    def execute_query(self, query, params):
+        """
+        Executes a SQL query on the Snowflake database.
+
+        Args:
+            query (str): The SQL query to execute.
+
+        Returns:
+            list: Results of the executed query.
+        """
+        with self.connection.cursor() as cursor:
+            cursor.execute(query, params)
+            result = cursor.fetchall()
+        return result
+
+    def import_df_from_SF_query(self, query):
+        """
+        Imports data into a Pandas DataFrame using a SQL query.
+
+        Args:
+            query (str): The SQL query to fetch data.
+
+        Returns:
+            pd.DataFrame: DataFrame containing the query results.
+        """
+        df = pd.read_sql(query, self.connection)
+        # print(f"Successfully imported {len(df)} rows.")
+        return df
+
+    def import_df_from_SF(self, table):
+        """
+        Fetches all data from a Snowflake table into a Pandas DataFrame.
+
+        Args:
+            table (str): Name of the Snowflake table.
+
+        Returns:
+            pd.DataFrame: DataFrame containing the table data.
+        """
+        query = f"SELECT * FROM {table}"
+        return pd.read_sql(query, self.connection)
+    
+    def import_short_df_from_SF(self, table):
+        """
+        Fetches all data from a Snowflake table into a Pandas DataFrame.
+
+        Args:
+            table (str): Name of the Snowflake table.
+
+        Returns:
+            pd.DataFrame: DataFrame containing the table data.
+        """
+        query = f"SELECT * FROM {table} LIMIT 5"
+        return pd.read_sql(query, self.connection)
+    
+    def check_table_availability(self, table):
+        """
+        Checks if the specified table exists in the given database and schema in Snowflake.
+        
+        Args:
+            table (str): The name of the table to check for existence.
+
+        Returns:
+            bool: True if the table exists, False otherwise.
+            
+        Steps:
+            - Executes a SQL query against Snowflake's INFORMATION_SCHEMA.TABLES to check the table count.
+            - If the count is greater than 0, the table exists.
+            - Prints a message if the table exists and returns a boolean indicating existence.
+        """
+        
+        query = f"""
+                    SELECT COUNT(*) 
+                    FROM {self.database}.INFORMATION_SCHEMA.TABLES 
+                    WHERE TABLE_NAME = '{table}' 
+                    AND TABLE_SCHEMA = '{self.schema}'
+                """
+        
+        with self.connection.cursor() as cursor:
+            cursor.execute(query)
+            result = cursor.fetchall()
+        
+        if result[0][0] > 0:
+            exists_status = True
+        else:
+            exists_status = False
+
+        if exists_status:
+            print(f"Table: {table} exists")
+
+        return exists_status
+    
+    def export_df_to_SF(self, df, table_name, overwrite=True):
+        """
+        Exports a Pandas DataFrame to a Snowflake table.
+
+        Args:
+            df (pd.DataFrame): The DataFrame to export.
+            table_name (str): The Snowflake table name.
+            overwrite (bool): Whether to overwrite the table (default: True).
+
+        Returns:
+            None
+        """
+        success, nchunks, nrows, _ = write_pandas(self.connection, df, table_name, overwrite=overwrite)
+        if success:
+            print(f"Successfully inserted {nrows} rows into {table_name}.")
+        else:
+            print(f"Unsuccessful while insertion {nrows} rows into {table_name}.")
+
+    def close_connection(self):
+        """
+        Closes the Snowflake connection.
+
+        Returns:
+            None
+        """
+        if self.connection:
+            self.connection.close()
+            print("Snowflake connection closed.")
+
+
+class Snowpark_Session:
+    """
+    A class for establishing and managing a connection to Snowflake.
+
+    Attributes:
+        database (str): The Snowflake database name.
+        schema (str): The Snowflake schema to use.
+        warehouse (str): The Snowflake warehouse to use.
+        role (str): The Snowflake role to assume.
+    """
+
+    def __init__(self, database, schema, warehouse, role):
+        self.database = database
+        self.schema = schema
+        self.wh = warehouse
+        self.role = role
+        self.session = self._create_session()
+        if not self.session:
+            raise ConnectionError("Failed to establish a Snowpark session.")
+
+    def _create_session(self):
+        """
+        Creates a Snowflake connection based on the environment.
+
+        Returns:
+            connection (object): A Snowflake connection object.
+        """
+        account = 'gildan.east-us-2.azure'
+
+        try:
+            if sys.platform in ['win32', 'darwin']:  # Windows or macOS
+                user = os.getlogin()
+                print(f"Logged-in user: {user}")
+                print("Attempting to connect using ExternalBrowser authentication...")
+                session = Session.builder.configs({
+                    "user": user + '@gildan.com',
+                    "account": account,
+                    "database" : self.database,
+                    "schema": self.schema,
+                    "warehouse": self.wh,
+                    "role": self.role,
+                    "authenticator": 'externalbrowser'}
+                ).create()
+                print("Snowpark session successfully established!")
+                return session
+
+            elif sys.platform == 'linux':
+                user = os.environ.get('SF_USERNAME')
+                password = os.environ.get('SF_PASSWORD')
+
+                if not user or not password:
+                    raise ValueError("Environment variables SF_USERNAME and SF_PASSWORD must be set on Linux.")
+
+                print("Attempting to connect using Username/Password authentication...")
+                session = Session.builder.configs({
+                    "user": user,
+                    "account": account,
+                    "password":password,
+                    "database" : self.database,
+                    "schema": self.schema,
+                    "warehouse": self.wh,
+                    "role": self.role}
+                ).create()
+                print("Snowpark session successfully established!")
+                return session
+
+            else:
+                raise EnvironmentError("Unsupported platform for Snowflake connection.")
+
+        except Exception as e:
+            print(f"Error while connecting: {e}")
+            raise  # Re-raise the exception to make debugging easier
+
+    def close_session(self):
+        """
+        Closes the Snowflake connection.
+
+        Returns:
+            None
+        """
+        if self.session:
+            self.session.close()
+            print("Snowpark session closed!")
+
+    def __getattr__(self, name):
+        """
+        Delegate attribute access to the underlying Snowpark session.
+        """
+        return getattr(self.session, name)

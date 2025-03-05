@@ -1,0 +1,21 @@
+[tool.poetry]
+name = "account-payable-automation"
+version = "0.1.0"
+description = ""
+authors = ["Kazi Saiful Islam Shawon <ksshawon@gildan.com>"]
+readme = "README.md"
+
+[tool.poetry.dependencies]
+python = ">=3.11,<3.12"
+streamlit = "^1.41.1"
+snowflake-connector-python = {extras = ["pandas"], version = "^3.12.4"}
+matplotlib = "^3.10.0"
+python-dotenv = "^1.0.1"
+notebook = "^7.3.1"
+openpyxl = "^3.1.5"
+snowflake-snowpark-python = "^1.26.0"
+
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
