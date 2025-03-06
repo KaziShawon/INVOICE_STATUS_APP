@@ -17,37 +17,71 @@ def get_snowflake_connection():
     return sf_conn
 
 # Function to get invoice status based on user input
-def get_invoice_status(invoice_number, supplier_code):
+def get_invoice_status(invoice_number, supplier_code = None):
     # Initialize Snowflake connection
     sf_conn = get_snowflake_connection()
 
     # SQL query to fetch invoice status, now including Supplier Code (RPAN8)
-    query = """
+    query_f0411 = """
     SELECT RPCO AS "Company", RPVINV AS "Invoice Number", RPAN8 AS "Supplier_Code", RPDDJ AS "Invoice Due Date", 
-           CASE 
-               WHEN RPPST = 'P' THEN 'Paid' 
-               WHEN RPPST = 'A' THEN 'Approved for payment'
-               WHEN RPPST = '#' THEN 'In payment process' 
-               ELSE 'Unknown status' 
-           END AS "Invoice Status",
-           RPPO AS "PO Number"
+            CASE 
+                WHEN RPPST = 'P' THEN 'Paid' 
+                WHEN RPPST = 'A' THEN 'Approved for payment'
+                WHEN RPPST = '#' THEN 'In payment process' 
+                ELSE 'Unknown status' 
+            END AS "Invoice Status",
+            RPPO AS "PO Number"
     FROM WORLD_PRODUCTION.WORLD.F0411 
-    WHERE RPVINV LIKE %s AND RPAN8 = %s
+    WHERE RPVINV LIKE %s 
+    AND (%s = '' OR RPAN8 = %s)
     """
-    
-    # Define the parameters
-    params = ('%' + invoice_number + '%', supplier_code)
+
+    # Define the parameters 
+    params = ('%' + invoice_number + '%', supplier_code, supplier_code)
 
     # Execute query with parameters to prevent SQL injection
-    result = sf_conn.execute_query(query, params)
+    result = sf_conn.execute_query(query_f0411, params)
 
     if result:
         # If invoice is found, return the status and PO number
-        company, inv_number, sup_code, due_date, status, po_number = result[0]
-        return f"Invoice Number: {inv_number} from Company: {company} (Supplier Code: {sup_code}) is currently {status}. PO Number: {po_number}."
+        if len(result) > 1:
+            pass
+        else:
+            company, inv_number, sup_code, due_date, status, po_number = result[0]
+            return f"Invoice Number: {inv_number} from Company: {company} (Supplier Code: {sup_code}) is currently {status}. PO Number: {po_number}"
     else:
-        # If no invoice is found
-        return "No invoice found for the provided number and supplier code."
+        # If no invoice is found, consider the PO number query
+        query_f4311 = """
+            SELECT
+            PDCO AS "Company",
+            PDDCTO AS "Order Type",
+            PDDOCO AS "Invoice Number",
+            PDNXTR AS "Invoice Status Code",
+                CASE
+                    WHEN PDNXTR BETWEEN 220 AND 240 THEN 'Open: Pending First Approval'
+                    WHEN PDNXTR = 240 THEN 'Open: Approval Route'
+                    WHEN PDNXTR BETWEEN 240 AND 280 THEN 'Open: Fully Approved'
+                    WHEN PDNXTR BETWEEN 280 AND 380 THEN 'Open: Order Printed'
+                    WHEN PDNXTR BETWEEN 380 AND 400 THEN 'Open: Printed OK Type'
+                    WHEN PDNXTR = 400 THEN 'Open: Partially Received Order'
+                    WHEN PDNXTR BETWEEN 400 AND 980 THEN 'Reopened: Reversed Order'
+                    WHEN PDNXTR BETWEEN 980 AND 999 THEN 'Order Canceled'
+                    ELSE 'Unknown Status'
+                END AS "Invoice Status"
+            FROM world_production.world.F4311
+            WHERE PDDOCO LIKE %s;
+        """
+        params = ('%' + invoice_number + '%')
+        result_po = sf_conn.execute_query(query_f4311, params)
+        if result_po:
+            # Initialize an empty set to track seen tuples
+            seen = set()
+            unique_result_po = [item for item in result_po if not (item in seen or seen.add(item))]
+            print(unique_result_po)
+            company, order_type, _ , status_code, status= unique_result_po[0]
+            return f"Invoice Number: {invoice_number} from Company: {company} with Order Type: {order_type} has status: {status}."
+        else:
+            return "Invoice Number is not found."
 
 # Streamlit app interface
 st.title("Invoice Status Checker")
