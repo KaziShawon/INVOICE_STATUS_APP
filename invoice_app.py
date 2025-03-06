@@ -1,5 +1,7 @@
 import os
 import sys
+import json
+import pandas as pd
 import streamlit as st
 from modules import SF_Connection
 
@@ -45,7 +47,11 @@ def get_invoice_status(invoice_number, supplier_code = None):
     if result:
         # If invoice is found, return the status and PO number
         if len(result) > 1:
-            pass
+            df = pd.DataFrame(
+                result[:5],
+                columns=['Company', 'Invoice', 'Supplier', 'Due Date', 'Invoice Status', 'PO Number']
+            )
+            return df
         else:
             company, inv_number, sup_code, due_date, status, po_number = result[0]
             return f"Invoice Number: {inv_number} from Company: {company} (Supplier Code: {sup_code}) is currently {status}. PO Number: {po_number}"
@@ -77,9 +83,15 @@ def get_invoice_status(invoice_number, supplier_code = None):
             # Initialize an empty set to track seen tuples
             seen = set()
             unique_result_po = [item for item in result_po if not (item in seen or seen.add(item))]
-            print(unique_result_po)
-            company, order_type, _ , status= unique_result_po[0]
-            return f"Invoice Number: {invoice_number} from Company: {company} with Order Type: {order_type} has status: {status}."
+            if len(unique_result_po) > 1:
+                df = pd.DataFrame(
+                    unique_result_po[:5],
+                    columns=['Company', 'Order Type', 'Invoice Number','Invoice Status']
+                )
+                return df
+            else:
+                company, order_type, _ , status= unique_result_po[0]
+                return f"Invoice Number: {invoice_number} from Company: {company} with Order Type: {order_type} has status: {status}."
         else:
             return "Invoice Number is not found."
 
@@ -96,6 +108,11 @@ supplier_code = st.text_input("Enter Supplier Code (RPAN8): ")
 if st.button("Check Status"):
     if invoice_number:
         status = get_invoice_status(invoice_number, supplier_code)
-        st.write(f"Status: {status}")
+        if isinstance(status, str):
+            st.write(f"Status: {status}")
+        elif isinstance(status, pd.DataFrame):
+            st.table(status)
+        else:
+            st.write(json.dumps(status))
     else:
-        st.write("Please enter both an invoice number and a supplier code.")
+        st.warning("Please enter the Invoice Number to proceed.")
