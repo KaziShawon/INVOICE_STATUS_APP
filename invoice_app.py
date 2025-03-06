@@ -5,6 +5,12 @@ import pandas as pd
 import streamlit as st
 from modules import SF_Connection
 
+# Initialize session state variables for input fields
+if 'invoice_number' not in st.session_state:
+    st.session_state.invoice_number = ''
+if 'supplier_code' not in st.session_state:
+    st.session_state.supplier_code = ''
+
 # Function to create and cache the Snowflake connection
 @st.cache_resource
 def get_snowflake_connection():
@@ -98,21 +104,34 @@ def get_invoice_status(invoice_number, supplier_code = None):
 # Streamlit app interface
 st.title("Invoice Status Checker")
 
-# User input for invoice number
-invoice_number = st.text_input("Enter Invoice Number: ")
+# User input for invoice number (mandatory)
+st.session_state.invoice_number = st.text_input(
+    "Enter Invoice Number:",
+    placeholder="Required",
+    value=st.session_state.invoice_number
+)
 
-# User input for supplier code
-supplier_code = st.text_input("Enter Supplier Code (RPAN8): ")
+# User input for supplier code (optional)
+st.session_state.supplier_code = st.text_input(
+    "Enter Supplier Code (RPAN8):",
+    placeholder="Optional",
+    value=st.session_state.supplier_code
+)
 
 # Button to check status
-if st.button("Check Status"):
-    if invoice_number:
-        status = get_invoice_status(invoice_number, supplier_code)
+if st.button("Check Invoice Status"):
+    if st.session_state.invoice_number.strip() == '':
+        st.warning("Invoice Number is required. Please enter a valid Invoice Number.")
+    else:
+        with st.spinner("Processing...", show_time=True):
+            status = get_invoice_status(
+                st.session_state.invoice_number,
+                st.session_state.supplier_code
+            )
+
         if isinstance(status, str):
             st.write(f"Status: {status}")
         elif isinstance(status, pd.DataFrame):
             st.table(status)
         else:
             st.write(json.dumps(status))
-    else:
-        st.warning("Please enter the Invoice Number to proceed.")
