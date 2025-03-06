@@ -56,16 +56,16 @@ def get_invoice_status(invoice_number, supplier_code = None):
             PDCO AS "Company",
             PDDCTO AS "Order Type",
             PDDOCO AS "Invoice Number",
-            PDNXTR AS "Invoice Status Code",
                 CASE
-                    WHEN PDNXTR BETWEEN 220 AND 240 THEN 'Open: Pending First Approval'
-                    WHEN PDNXTR = 240 THEN 'Open: Approval Route'
-                    WHEN PDNXTR BETWEEN 240 AND 280 THEN 'Open: Fully Approved'
-                    WHEN PDNXTR BETWEEN 280 AND 380 THEN 'Open: Order Printed'
-                    WHEN PDNXTR BETWEEN 380 AND 400 THEN 'Open: Printed OK Type'
-                    WHEN PDNXTR = 400 THEN 'Open: Partially Received Order'
-                    WHEN PDNXTR BETWEEN 400 AND 980 THEN 'Reopened: Reversed Order'
-                    WHEN PDNXTR BETWEEN 980 AND 999 THEN 'Order Canceled'
+                    WHEN PDLTTR = 220 AND PDNXTR = 240 THEN 'Open: Pending First Approval'
+                    WHEN PDLTTR = 240 AND PDNXTR = 240 THEN 'Open: Approval Route'
+                    WHEN PDLTTR = 240 AND PDNXTR = 280 THEN 'Open: Fully Approved'
+                    WHEN PDLTTR = 280 AND PDNXTR = 400 THEN 'Open: Order Printed'
+                    WHEN PDLTTR = 380 AND PDNXTR = 400 THEN 'Open: Printed OK Type'
+                    WHEN PDLTTR = 400 AND PDNXTR = 400 THEN 'Open: Partially Received Order'
+                    WHEN PDLTTR = 999 AND PDNXTR = 400 THEN 'Reopened: Reversed Order'
+                    WHEN PDLTTR = 980 AND PDNXTR = 999 THEN 'Order Canceled'
+                    WHEN PDLTTR = 400 AND PDNXTR = 999 THEN 'Order Fully Received'
                     ELSE 'Unknown Status'
                 END AS "Invoice Status"
             FROM world_production.world.F4311
@@ -78,7 +78,7 @@ def get_invoice_status(invoice_number, supplier_code = None):
             seen = set()
             unique_result_po = [item for item in result_po if not (item in seen or seen.add(item))]
             print(unique_result_po)
-            company, order_type, _ , status_code, status= unique_result_po[0]
+            company, order_type, _ , status= unique_result_po[0]
             return f"Invoice Number: {invoice_number} from Company: {company} with Order Type: {order_type} has status: {status}."
         else:
             return "Invoice Number is not found."
