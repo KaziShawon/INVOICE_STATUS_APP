@@ -42,6 +42,7 @@ def get_invoice_status(invoice_number, supplier_code = None):
     FROM WORLD_PRODUCTION.WORLD.F0411 
     WHERE RPVINV LIKE %s 
     AND (%s = '' OR RPAN8 = %s)
+    ORDER BY RPDDJ DESC;
     """
 
     # Define the parameters 
@@ -54,7 +55,7 @@ def get_invoice_status(invoice_number, supplier_code = None):
         # If invoice is found, return the status and PO number
         if len(result) > 1:
             df = pd.DataFrame(
-                result[:5],
+                result,
                 columns=['Company', 'Invoice', 'Supplier', 'Due Date', 'Invoice Status', 'PO Number']
             )
             return df
@@ -91,7 +92,7 @@ def get_invoice_status(invoice_number, supplier_code = None):
             unique_result_po = [item for item in result_po if not (item in seen or seen.add(item))]
             if len(unique_result_po) > 1:
                 df = pd.DataFrame(
-                    unique_result_po[:5],
+                    unique_result_po,
                     columns=['Company', 'Order Type', 'Invoice Number','Invoice Status']
                 )
                 return df
@@ -132,6 +133,6 @@ if st.button("Check Invoice Status"):
         if isinstance(status, str):
             st.write(f"Status: {status}")
         elif isinstance(status, pd.DataFrame):
-            st.table(status)
+            st.dataframe(status)
         else:
             st.write(json.dumps(status))
