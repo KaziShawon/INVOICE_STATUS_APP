@@ -31,18 +31,21 @@ def get_invoice_status(invoice_number, supplier_code = None):
 
     # SQL query to fetch invoice status, now including Supplier Code (RPAN8)
     query_f0411 = """
-    SELECT RPCO AS "Company", RPVINV AS "Invoice Number", RPAN8 AS "Supplier_Code", RPDDJ AS "Invoice Due Date", 
-            CASE 
-                WHEN RPPST = 'P' THEN 'Paid' 
-                WHEN RPPST = 'A' THEN 'Approved for payment'
-                WHEN RPPST = '#' THEN 'In payment process' 
-                ELSE 'Unknown status' 
-            END AS "Invoice Status",
-            RPPO AS "PO Number"
-    FROM WORLD_PRODUCTION.WORLD.F0411 
-    WHERE RPVINV LIKE %s 
-    AND (%s = '' OR RPAN8 = %s)
-    ORDER BY RPDDJ DESC;
+    SELECT RPCO AS "Company", 
+       RPVINV AS "Invoice Number", 
+       RPAN8 AS "Supplier_Code", 
+       RPDDJ AS "Invoice Due Date",
+       CASE
+           WHEN RPPST = 'P' THEN 'Paid'
+           WHEN RPPST = 'A' THEN 'Approved for payment'
+           WHEN RPPST = '#' THEN 'In payment process'
+           ELSE 'Unknown status'
+       END AS "Invoice Status",
+       RPPO AS "PO Number"
+    FROM WORLD_PRODUCTION.WORLD.F0411
+    WHERE RPVINV LIKE %s
+        AND (%s = '' OR RPAN8 = %s)
+    ORDER BY RPVINV, RPDDJ DESC;
     """
 
     # Define the parameters 
