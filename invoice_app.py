@@ -10,6 +10,8 @@ if 'invoice_number' not in st.session_state:
     st.session_state.invoice_number = ''
 if 'supplier_code' not in st.session_state:
     st.session_state.supplier_code = ''
+if 'po_number' not in st.session_state:
+    st.session_state.po_number = ''
 
 # Function to create and cache the Snowflake connection
 @st.cache_resource
@@ -25,7 +27,7 @@ def get_snowflake_connection():
     return sf_conn
 
 # Function to get invoice status based on user input
-def get_invoice_status(invoice_number, supplier_code = None):
+def get_invoice_status(invoice_number, supplier_code = None, po_number=None):
     # Initialize Snowflake connection
     sf_conn = get_snowflake_connection()
 
@@ -45,11 +47,12 @@ def get_invoice_status(invoice_number, supplier_code = None):
     FROM WORLD_PRODUCTION.WORLD.F0411
     WHERE RPVINV LIKE %s
         AND (%s = '' OR RPAN8 = %s)
+        AND (%s = '' OR RPPO = %s)
     ORDER BY RPVINV, RPDDJ DESC;
     """
 
     # Define the parameters 
-    params = ('%' + invoice_number + '%', supplier_code, supplier_code)
+    params = ('%' + invoice_number + '%', supplier_code or '', supplier_code or '', po_number or '', '%' + (po_number or '') + '%')
 
     # Execute query with parameters to prevent SQL injection
     result = sf_conn.execute_query(query_f0411, params)
@@ -122,6 +125,13 @@ st.session_state.supplier_code = st.text_input(
     value=st.session_state.supplier_code
 )
 
+# User input for PO Number (optional)
+st.session_state.po_number = st.text_input(
+    "Enter PO Number:",
+    placeholder="Optional",
+    value=st.session_state.po_number
+)
+
 # Button to check status
 if st.button("Check Invoice Status"):
     if st.session_state.invoice_number.strip() == '':
@@ -130,7 +140,8 @@ if st.button("Check Invoice Status"):
         with st.spinner("Processing...", show_time=True):
             status = get_invoice_status(
                 st.session_state.invoice_number,
-                st.session_state.supplier_code
+                st.session_state.supplier_code,
+                st.session_state.po_number
             )
 
         if isinstance(status, str):
