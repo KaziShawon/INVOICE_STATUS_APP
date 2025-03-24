@@ -16,6 +16,8 @@ if 'supplier_name' not in st.session_state:
     st.session_state.supplier_name = ''
 if 'company_name' not in st.session_state:
     st.session_state.company_name = ''
+if 'search_type' not in st.session_state:
+    st.session_state.search_type = None
 
 # Function to create and cache the Snowflake connection
 @st.cache_resource
@@ -112,59 +114,106 @@ def get_invoice_status(invoice_number, supplier_code = None, po_number=None):
         else:
             return "Invoice Number is not found."
 
+def get_supplier_name_status(supplier_name):
+    # Replace this with your actual logic for supplier/company based search
+    return f"Supplier Status for {supplier_name}"
+
+def get_company_name_status(company_name):
+    # Replace this with your actual logic for supplier/company based search
+    return f"Company Status for {company_name}"
+
 # Streamlit app interface
 st.title("Invoice Status Checker")
 
-# User input for invoice number (mandatory)
-st.session_state.invoice_number = st.text_input(
-    "Enter Invoice Number:",
-    placeholder="Required",
-    value=st.session_state.invoice_number
-)
+# Two buttons for selecting the search type
+col1, col2 = st.columns(2)
+with col1:
+    if st.button("Invoice Based Search"):
+        st.session_state.search_type = 'invoice'
+with col2:
+    if st.button("Supplier/Company Name Based Search"):
+        st.session_state.search_type = 'name'
 
-# User input for supplier code (optional)
-st.session_state.supplier_code = st.text_input(
-    "Enter Supplier Code (RPAN8):",
-    placeholder="Optional",
-    value=st.session_state.supplier_code
-)
+# Conditional rendering of input fields based on search type selection
+if st.session_state.search_type == 'invoice':
+    st.subheader("Invoice Based Search")
+    # User input for invoice number (mandatory)
+    st.session_state.invoice_number = st.text_input(
+        "Enter Invoice Number:",
+        placeholder="Required",
+        value=st.session_state.invoice_number
+    )
 
-# User input for PO Number (optional)
-st.session_state.po_number = st.text_input(
-    "Enter PO Number:",
-    placeholder="Optional",
-    value=st.session_state.po_number
-)
+    # User input for supplier code (optional)
+    st.session_state.supplier_code = st.text_input(
+        "Enter Supplier Code (RPAN8):",
+        placeholder="Optional",
+        value=st.session_state.supplier_code
+    )
 
-# User input for Supplier Name (optional)
-st.session_state.supplier_name = st.text_input(
-    "Enter Supplier Name:",
-    placeholder='Optional',
-    value=st.session_state.supplier_name
-)
+    # User input for PO Number (optional)
+    st.session_state.po_number = st.text_input(
+        "Enter PO Number:",
+        placeholder="Optional",
+        value=st.session_state.po_number
+    )
+elif st.session_state.search_type == 'name':
+    st.subheader("Supplier/Company Name Based Search")
 
-# User input for company name (Optional)
-st.session_state.company_name = st.text_input(
-    "Enter Company Name:",
-    placeholder="Optional",
-    value=st.session_state.company_name
-)
+    # User input for Supplier Name (optional)
+    st.session_state.supplier_name = st.text_input(
+        "Enter Supplier Name:",
+        placeholder='Optional',
+        value=st.session_state.supplier_name
+    )
 
-# Button to check status
-if st.button("Check Invoice Status"):
-    if st.session_state.invoice_number.strip() == '':
-        st.warning("Invoice Number is required. Please enter a valid Invoice Number.")
-    else:
-        with st.spinner("Processing...", show_time=True):
-            status = get_invoice_status(
-                st.session_state.invoice_number,
-                st.session_state.supplier_code,
-                st.session_state.po_number
-            )
+    # User input for company name (Optional)
+    st.session_state.company_name = st.text_input(
+        "Enter Company Name:",
+        placeholder="Optional",
+        value=st.session_state.company_name
+    )
+else:
+    st.write("Please select a search type above to display the corresponding input fields.")
 
-        if isinstance(status, str):
-            st.write(f"Status: {status}")
-        elif isinstance(status, pd.DataFrame):
-            st.dataframe(status)
-        else:
-            st.write(json.dumps(status))
+# Button to check status, displayed only when a search type is selected
+if st.session_state.search_type in ['invoice', 'name']:
+    if st.button("Check Invoice Status"):
+        if st.session_state.search_type == 'invoice':
+            # Validate that the invoice number is provided
+            if st.session_state.invoice_number.strip() == '':
+                st.warning("Invoice Number is required. Please enter a valid Invoice Number.")
+            else:
+                with st.spinner("Processing Invoice Based Search...", show_time=True):
+                    status = get_invoice_status(
+                        st.session_state.invoice_number,
+                        st.session_state.supplier_code,
+                        st.session_state.po_number
+                    )
+                if isinstance(status, str):
+                    st.write(f"Status: {status}")
+                elif isinstance(status, pd.DataFrame):
+                    st.dataframe(status)
+                else:
+                    st.write(json.dumps(status))
+        elif st.session_state.search_type == 'name':
+            supplier_name = st.session_state.supplier_name.strip()
+            company_name = st.session_state.company_name.strip()
+            
+            # Enforce that only one field is provided
+            if supplier_name and company_name:
+                st.warning("Please provide only one field: either Supplier Name or Company Name.")
+            elif not supplier_name and not company_name:
+                st.warning("Please enter a Supplier Name or a Company Name for the search.")
+            else:
+                with st.spinner("Processing Supplier/Company Based Search...", show_time=True):
+                    if supplier_name:
+                        status = get_supplier_name_status(supplier_name)
+                    elif company_name:
+                        status = get_company_name_status(company_name)
+                if isinstance(status, str):
+                    st.write(f"Status: {status}")
+                elif isinstance(status, pd.DataFrame):
+                    st.dataframe(status)
+                else:
+                    st.write(json.dumps(status))
