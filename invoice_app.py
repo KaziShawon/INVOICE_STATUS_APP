@@ -130,6 +130,61 @@ def get_supplier_name_status(supplier_name):
     # SQL query to fetch supplier invoice details and status
     supp_query = """
     SELECT 
+
+        F0411.RPVINV AS "Invoice Number",
+        F0411.RPAN8 AS "Supplier Code",
+        COALESCE(SUPPLIER_NAME.ABALPH, 'Unknown') AS "Supplier Name",
+        F0411.RPDDJ AS "Invoice Due Date",
+        
+        CASE
+            WHEN F0411.RPPST = 'P' THEN 'Paid'
+            WHEN F0411.RPPST = 'A' THEN 'Approved for payment'
+            WHEN F0411.RPPST = '#' THEN 'In payment process'
+            ELSE 'Unknown status'
+        END AS "Invoice Status",
+        
+        F0411.RPPO AS "PO Number"
+    
+    FROM WORLD_PRODUCTION.WORLD.F0411
+
+    LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS SUPPLIER_NAME 
+        ON SUPPLIER_NAME.ABAN8 = F0411.RPAN8
+        
+    WHERE SUPPLIER_NAME.ABALPH ILIKE %s
+        AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
+    ORDER BY F0411.RPVINV, F0411.RPDDJ DESC;
+    """
+
+    # Clean the supplier name to handle spaces and convert it to upper case for case-insensitive matching
+    supplier_name = supplier_name.replace(' ', '%')
+    params = ('%' + supplier_name.upper() + '%')
+
+    # Execute the query and return the result as a Pandas DataFrame
+    result_supp_df = sf_conn.import_df_from_SF_query(supp_query, params)
+    # Check if more than one record is found for the supplier
+    if result_supp_df.shape[0] > 1:
+        # Return the DataFrame if multiple records are found for the supplier
+        return result_supp_df
+    else:
+        # If no records found or only one, return a message indicating no records found
+        return f"No Record is found with this supplier name: {supplier_name}"
+
+def get_company_name_status(company_name):
+    """
+    Fetches the company information from the Snowflake database based on the company name.
+
+    Args:
+        company_name (str): The name of the company to search for in the database.
+
+    Returns:
+        pd.DataFrame: A Pandas DataFrame containing the company's invoice and payment status.
+        str: A message indicating no record found if the query returns no results.
+    """
+    # Initialize Snowflake connection using an existing connection method
+    sf_conn = get_snowflake_connection()
+    # SQL query to fetch company invoice details and status
+    supp_query = """
+    SELECT 
     F0411.RPCO AS "Company Code", 
     COALESCE(COMPANY_NAME.ABALPH, 'Unknown') AS "Company Name",
     
@@ -150,26 +205,23 @@ def get_supplier_name_status(supplier_name):
         ON LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0') = F0411.RPCO
         
     WHERE COMPANY_NAME.ABALPH ILIKE %s
+        AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
     ORDER BY F0411.RPVINV, F0411.RPDDJ DESC;
     """
 
-    # Clean the supplier name to handle spaces and convert it to upper case for case-insensitive matching
-    supplier_name = supplier_name.replace(' ', '%')
-    params = ('%' + supplier_name.upper() + '%')
+    # Clean the company name to handle spaces and convert it to upper case for case-insensitive matching
+    company_name = company_name.replace(' ', '%')
+    params = ('%' + company_name.upper() + '%')
 
     # Execute the query and return the result as a Pandas DataFrame
-    result_supp_df = sf_conn.import_df_from_SF_query(supp_query, params)
-    # Check if more than one record is found for the supplier
-    if result_supp_df.shape[0] > 1:
-        # Return the DataFrame if multiple records are found for the supplier
-        return result_supp_df
+    result_comp_df = sf_conn.import_df_from_SF_query(supp_query, params)
+    # Check if more than one record is found for the company
+    if result_comp_df.shape[0] > 1:
+        # Return the DataFrame if multiple records are found for the company
+        return result_comp_df
     else:
         # If no records found or only one, return a message indicating no records found
-        return f"No Record is found with this supplier name: {supplier_name}"
-
-def get_company_name_status(company_name):
-    # Replace this with your actual logic for supplier/company based search
-    return f"Company Status for {company_name}"
+        return f"No Record is found with this company name: {company_name}"
 
 # Streamlit app interface
 st.title("Invoice Status Checker")
