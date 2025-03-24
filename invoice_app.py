@@ -12,6 +12,10 @@ if 'supplier_code' not in st.session_state:
     st.session_state.supplier_code = ''
 if 'po_number' not in st.session_state:
     st.session_state.po_number = ''
+if 'supplier_name' not in st.session_state:
+    st.session_state.supplier_name = ''
+if 'company_name' not in st.session_state:
+    st.session_state.company_name = ''
 
 # Function to create and cache the Snowflake connection
 @st.cache_resource
@@ -130,6 +134,20 @@ st.session_state.po_number = st.text_input(
     "Enter PO Number:",
     placeholder="Optional",
     value=st.session_state.po_number
+)
+
+# User input for Supplier Name (optional)
+st.session_state.supplier_name = st.text_input(
+    "Enter Supplier Name:",
+    placeholder='Optional',
+    value=st.session_state.supplier_name
+)
+
+# User input for company name (Optional)
+st.session_state.company_name = st.text_input(
+    "Enter Company Name:",
+    placeholder="Optional",
+    value=st.session_state.company_name
 )
 
 # Button to check status
