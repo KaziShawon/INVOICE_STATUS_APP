@@ -96,17 +96,22 @@ class SF_Connection:
             result = cursor.fetchall()
         return result
 
-    def import_df_from_SF_query(self, query):
+    def import_df_from_SF_query(self, query, params=None):
         """
-        Imports data into a Pandas DataFrame using a SQL query.
+        Imports data into a Pandas DataFrame using a SQL query with optional parameters.
 
         Args:
             query (str): The SQL query to fetch data.
+            params (tuple or dict, optional): The parameters to pass to the query (default is None).
 
         Returns:
             pd.DataFrame: DataFrame containing the query results.
         """
-        df = pd.read_sql(query, self.connection)
+        if params:
+            df = pd.read_sql(query, self.connection, params=params)
+        else:
+            df = pd.read_sql(query, self.connection)
+
         # print(f"Successfully imported {len(df)} rows.")
         return df
 
