@@ -18,6 +18,8 @@ if 'supplier_name' not in st.session_state:
 #     st.session_state.company_name = ''
 if 'search_type' not in st.session_state:
     st.session_state.search_type = None
+if 'supp_po_number' not in st.session_state:
+    st.session_state.supp_po_number = ''
 
 # Function to create and cache the Snowflake connection
 @st.cache_resource
@@ -149,7 +151,7 @@ def get_invoice_status(invoice_number, supplier_code = None, po_number=None):
         else:
             return pd.DataFrame(), "Invoice Number is not found."
 
-def get_supplier_name_status(supplier_name):
+def get_supplier_name_status(supplier_name, supp_po_number=None):
     """
     Fetches the supplier information from the Snowflake database based on the supplier name.
 
@@ -169,6 +171,7 @@ def get_supplier_name_status(supplier_name):
         F0411.RPVINV AS "Invoice Number",
         F0411.RPAN8 AS "Supplier Code",
         COALESCE(SUPPLIER_NAME.ABALPH, 'Unknown') AS "Supplier Name",
+        COALESCE(COMPANY_NAME.ABALPH, 'Unknown') AS "Company Name",
         F0411.RPDDJ AS "Invoice Due Date",
         
         CASE
@@ -184,15 +187,19 @@ def get_supplier_name_status(supplier_name):
 
     LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS SUPPLIER_NAME 
         ON SUPPLIER_NAME.ABAN8 = F0411.RPAN8
+    LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS COMPANY_NAME 
+        ON LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0') = F0411.RPCO
         
     WHERE SUPPLIER_NAME.ABALPH ILIKE %s
         AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
+        AND (%s = '' OR RPPO ILIKE %s)
+
     ORDER BY F0411.RPVINV, F0411.RPDDJ DESC;
     """
 
     # Clean the supplier name to handle spaces and convert it to upper case for case-insensitive matching
     supplier_name = supplier_name.replace(' ', '%')
-    params = ('%' + supplier_name.upper() + '%')
+    params = ('%' + supplier_name.upper() + '%', supp_po_number or '', '%' + (supp_po_number or '') + '%')
 
     # Execute the query and return the result as a Pandas DataFrame
     result_supp_df = sf_conn.import_df_from_SF_query(supp_query, params)
@@ -301,6 +308,11 @@ elif st.session_state.search_type == 'name':
         placeholder='Ex. gildan de sula',
         value=st.session_state.supplier_name
     )
+    st.session_state.supp_po_number = st.text_input(
+        "Enter PO Number:",
+        placeholder='Optional',
+        value=st.session_state.supp_po_number
+    )
 else:
     st.write("Please select a search type above to display the corresponding input fields.")
 
@@ -333,7 +345,7 @@ if st.session_state.search_type in ['invoice', 'name']:
                 st.warning("Please enter a Supplier Name for the search.")
             else:
                 with st.spinner("Processing Supplier Name Based Search...", show_time=True):
-                    status = get_supplier_name_status(supplier_name)
+                    status = get_supplier_name_status(supplier_name, st.session_state.supp_po_number)
                 if isinstance(status, str):
                     st.write(f"Status: {status}")
                 elif isinstance(status, pd.DataFrame):
