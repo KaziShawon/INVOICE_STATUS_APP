@@ -40,20 +40,30 @@ def get_invoice_status(invoice_number, supplier_code = None, po_number=None):
     # SQL query to fetch invoice status, now including Supplier Code (RPAN8)
     query_f0411 = """
     SELECT RPCO AS "Company", 
-       RPVINV AS "Invoice Number", 
-       RPAN8 AS "Supplier_Code", 
-       RPDDJ AS "Invoice Due Date",
-       CASE
-           WHEN RPPST = 'P' THEN 'Paid'
-           WHEN RPPST = 'A' THEN 'Approved for payment'
-           WHEN RPPST = '#' THEN 'In payment process'
-           ELSE 'Unknown status'
-       END AS "Invoice Status",
-       RPPO AS "PO Number"
+        F0411.RPVINV AS "Invoice Number", 
+        F0411.RPAN8 AS "Supplier_Code",
+        COALESCE(SUPPLIER_NAME.ABALPH, 'Unknown') AS "Supplier Name",
+        COALESCE(COMPANY_NAME.ABALPH, 'Unknown') AS "Company Name",
+        F0411.RPDDJ AS "Invoice Due Date",
+            CASE
+                WHEN RPPST = 'P' THEN 'Paid'
+                WHEN RPPST = 'A' THEN 'Approved for payment'
+                WHEN RPPST = '#' THEN 'In payment process'
+                ELSE 'Unknown status'
+            END AS "Invoice Status",
+        RPPO AS "PO Number"
     FROM WORLD_PRODUCTION.WORLD.F0411
+
+    LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS SUPPLIER_NAME 
+        ON SUPPLIER_NAME.ABAN8 = F0411.RPAN8
+
+    LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS COMPANY_NAME 
+        ON LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0') = F0411.RPCO
+
     WHERE RPVINV LIKE %s
-        AND (%s = '' OR RPAN8 = %s)
-        AND (%s = '' OR RPPO = %s)
+        AND (%s = '' OR RPAN8 LIKE %s)
+        AND (%s = '' OR RPPO LIKE %s)
+
     ORDER BY RPVINV, RPDDJ DESC;
     """
 
@@ -61,19 +71,29 @@ def get_invoice_status(invoice_number, supplier_code = None, po_number=None):
     params = ('%' + invoice_number + '%', supplier_code or '', supplier_code or '', po_number or '', '%' + (po_number or '') + '%')
 
     # Execute query with parameters to prevent SQL injection
-    result = sf_conn.execute_query(query_f0411, params)
-
-    if result:
-        # If invoice is found, return the status and PO number
-        if len(result) > 1:
-            df = pd.DataFrame(
-                result,
-                columns=['Company', 'Invoice', 'Supplier', 'Due Date', 'Invoice Status', 'PO Number']
-            )
-            return df
-        else:
-            company, inv_number, sup_code, due_date, status, po_number = result[0]
-            return f"Invoice Number: {inv_number} from Company: {company} (Supplier Code: {sup_code}) is currently {status}. PO Number: {po_number}"
+    # result = sf_conn.execute_query(query_f0411, params)
+    result = sf_conn.import_df_from_SF_query(query_f0411, params)
+    
+    # ---------------------------------- String and DF response -----------------------------
+    # if result:
+        # # If invoice is found, return the status and PO number
+        # if len(result) > 1:
+        #     df = pd.DataFrame(
+        #         result,
+        #         columns=[
+        #             'Company', 'Invoice Number', 'Supplier Code',
+        #             'Supplier Name', 'Company Name', 'Invoice Due Date',
+        #             'Invoice Status', 'PO Number'
+        #         ]
+        #     )
+        #     return df
+        # else:
+        #     company, inv_number, sup_code, sup_name, comp_name, due_date, status, po_number = result[0]
+        #     return f"Invoice Number: {inv_number} from Company: {company} (Supplier Code: {sup_code}) is currently {status}. PO Number: {po_number}"
+    # ------------------------------------------------------------------------------------------------------------------
+    # ----------------------------------------- Just DF Response -------------------------------------------------------
+    if result.shape[0] > 0:
+        return result
     else:
         # If no invoice is found, consider the PO number query
         query_f4311 = """
