@@ -14,8 +14,8 @@ if 'po_number' not in st.session_state:
     st.session_state.po_number = ''
 if 'supplier_name' not in st.session_state:
     st.session_state.supplier_name = ''
-if 'company_name' not in st.session_state:
-    st.session_state.company_name = ''
+# if 'company_name' not in st.session_state:
+#     st.session_state.company_name = ''
 if 'search_type' not in st.session_state:
     st.session_state.search_type = None
 
@@ -294,7 +294,8 @@ if st.session_state.search_type == 'invoice':
         value=st.session_state.po_number
     )
 elif st.session_state.search_type == 'name':
-    st.subheader("Supplier/Company Name Based Search")
+    st.subheader("Supplier Name Based Search")
+    # st.subheader("Supplier/Company Name Based Search")
 
     # User input for Supplier Name (optional)
     st.session_state.supplier_name = st.text_input(
@@ -304,11 +305,11 @@ elif st.session_state.search_type == 'name':
     )
 
     # User input for company name (Optional)
-    st.session_state.company_name = st.text_input(
-        "Enter Company Name:",
-        placeholder="Optional",
-        value=st.session_state.company_name
-    )
+    # st.session_state.company_name = st.text_input(
+    #     "Enter Company Name:",
+    #     placeholder="Optional",
+    #     value=st.session_state.company_name
+    # )
 else:
     st.write("Please select a search type above to display the corresponding input fields.")
 
@@ -336,19 +337,21 @@ if st.session_state.search_type in ['invoice', 'name']:
                     st.write(df)
         elif st.session_state.search_type == 'name':
             supplier_name = st.session_state.supplier_name.strip()
-            company_name = st.session_state.company_name.strip()
+            # company_name = st.session_state.company_name.strip()
             
             # Enforce that only one field is provided
-            if supplier_name and company_name:
-                st.warning("Please provide only one field: either Supplier Name or Company Name.")
-            elif not supplier_name and not company_name:
-                st.warning("Please enter a Supplier Name or a Company Name for the search.")
+            # if supplier_name and company_name:
+                # st.warning("Please provide only one field: either Supplier Name or Company Name.")
+            # elif not supplier_name and not company_name:
+            if not supplier_name:
+                st.warning("Please enter a Supplier Name for the search.")
             else:
-                with st.spinner("Processing Supplier/Company Based Search...", show_time=True):
-                    if supplier_name:
-                        status = get_supplier_name_status(supplier_name)
-                    elif company_name:
-                        status = get_company_name_status(company_name)
+                with st.spinner("Processing Supplier Name Based Search...", show_time=True):
+                    # if supplier_name:
+                    #     status = get_supplier_name_status(supplier_name)
+                    # elif company_name:
+                    #     status = get_company_name_status(company_name)
+                    status = get_supplier_name_status(supplier_name)
                 if isinstance(status, str):
                     st.write(f"Status: {status}")
                 elif isinstance(status, pd.DataFrame):
