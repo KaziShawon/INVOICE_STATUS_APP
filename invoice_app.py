@@ -93,7 +93,22 @@ def get_invoice_status(invoice_number, supplier_code = None, po_number=None):
     # ------------------------------------------------------------------------------------------------------------------
     # ----------------------------------------- Just DF Response -------------------------------------------------------
     if result.shape[0] > 0:
-        return result
+        if result['Invoice Number'].nunique() > 1:
+            text = f"Final Payment Status Cannot be Provided to Multiple Invoices."
+        else:
+            if result['Invoice Status'].nunique() > 1:
+                if result['Invoice Status'].str.contains('Paid', case=False, na=False).any():
+                    text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Paritially Paid."
+                else:
+                    text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Still In Process."
+            else:
+                pay = result['Invoice Number'].unique()[0]
+                if pay.lower() == 'paid':
+                    text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Paritially Paid."
+                else:
+                    text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Fully Paid."
+        return result, text
+    
     else:
         # If no invoice is found, consider the PO number query
         query_f4311 = """
@@ -127,12 +142,12 @@ def get_invoice_status(invoice_number, supplier_code = None, po_number=None):
                     unique_result_po,
                     columns=['Company', 'Order Type', 'Invoice Number','Invoice Status']
                 )
-                return df
+                return df, ''
             else:
                 company, order_type, _ , status= unique_result_po[0]
-                return f"Invoice Number: {invoice_number} from Company: {company} with Order Type: {order_type} has status: {status}."
+                return pd.DataFrame(), f"Invoice Number: {invoice_number} from Company: {company} with Order Type: {order_type} has status: {status}."
         else:
-            return "Invoice Number is not found."
+            return pd.DataFrame(), "Invoice Number is not found."
 
 def get_supplier_name_status(supplier_name):
     """
@@ -306,17 +321,19 @@ if st.session_state.search_type in ['invoice', 'name']:
                 st.warning("Invoice Number is required. Please enter a valid Invoice Number.")
             else:
                 with st.spinner("Processing Invoice Based Search...", show_time=True):
-                    status = get_invoice_status(
+                    df, status = get_invoice_status(
                         st.session_state.invoice_number,
                         st.session_state.supplier_code,
                         st.session_state.po_number
                     )
-                if isinstance(status, str):
-                    st.write(f"Status: {status}")
-                elif isinstance(status, pd.DataFrame):
-                    st.dataframe(status)
-                else:
-                    st.write(json.dumps(status))
+                
+                if not df.empty and len(status) != 0:
+                    st.write(status + " Here is the details: ")
+                    st.dataframe(df)
+                elif df.empty and len(status) != 0:
+                    st.write(status)
+                elif not df.empty and len(status) == 0:
+                    st.write(df)
         elif st.session_state.search_type == 'name':
             supplier_name = st.session_state.supplier_name.strip()
             company_name = st.session_state.company_name.strip()
