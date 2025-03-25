@@ -102,11 +102,11 @@ def get_invoice_status(invoice_number, supplier_code = None, po_number=None):
                 else:
                     text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Still In Process."
             else:
-                pay = result['Invoice Number'].unique()[0]
+                pay = result['Invoice Status'].unique()[0]
                 if pay.lower() == 'paid':
-                    text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Paritially Paid."
-                else:
                     text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Fully Paid."
+                else:
+                    text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Still In Process."
         return result, text
     
     else:
@@ -267,7 +267,7 @@ with col1:
     if st.button("Invoice Based Search"):
         st.session_state.search_type = 'invoice'
 with col2:
-    if st.button("Supplier/Company Name Based Search"):
+    if st.button("Supplier Name Based Search"):
         st.session_state.search_type = 'name'
 
 # Conditional rendering of input fields based on search type selection
@@ -295,21 +295,12 @@ if st.session_state.search_type == 'invoice':
     )
 elif st.session_state.search_type == 'name':
     st.subheader("Supplier Name Based Search")
-    # st.subheader("Supplier/Company Name Based Search")
-
     # User input for Supplier Name (optional)
     st.session_state.supplier_name = st.text_input(
         "Enter Supplier Name:",
-        placeholder='Optional',
+        placeholder='Ex. gildan de sula',
         value=st.session_state.supplier_name
     )
-
-    # User input for company name (Optional)
-    # st.session_state.company_name = st.text_input(
-    #     "Enter Company Name:",
-    #     placeholder="Optional",
-    #     value=st.session_state.company_name
-    # )
 else:
     st.write("Please select a search type above to display the corresponding input fields.")
 
@@ -337,20 +328,11 @@ if st.session_state.search_type in ['invoice', 'name']:
                     st.write(df)
         elif st.session_state.search_type == 'name':
             supplier_name = st.session_state.supplier_name.strip()
-            # company_name = st.session_state.company_name.strip()
-            
             # Enforce that only one field is provided
-            # if supplier_name and company_name:
-                # st.warning("Please provide only one field: either Supplier Name or Company Name.")
-            # elif not supplier_name and not company_name:
             if not supplier_name:
                 st.warning("Please enter a Supplier Name for the search.")
             else:
                 with st.spinner("Processing Supplier Name Based Search...", show_time=True):
-                    # if supplier_name:
-                    #     status = get_supplier_name_status(supplier_name)
-                    # elif company_name:
-                    #     status = get_company_name_status(company_name)
                     status = get_supplier_name_status(supplier_name)
                 if isinstance(status, str):
                     st.write(f"Status: {status}")
