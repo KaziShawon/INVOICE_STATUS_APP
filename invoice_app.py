@@ -62,15 +62,20 @@ def get_invoice_status(invoice_number, supplier_code = None, po_number=None):
     LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS COMPANY_NAME 
         ON LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0') = F0411.RPCO
 
-    WHERE RPVINV LIKE %s
-        AND (%s = '' OR RPAN8 LIKE %s)
-        AND (%s = '' OR RPPO LIKE %s)
+    WHERE (%s = '' OR TO_VARCHAR(F0411.RPVINV) LIKE %s)
+        AND (%s = '' OR TO_VARCHAR(F0411.RPAN8) LIKE %s)
+        AND (%s = '' OR TO_VARCHAR(F0411.RPPO) LIKE %s)
 
     ORDER BY RPVINV, RPDDJ DESC;
     """
 
     # Define the parameters 
-    params = ('%' + invoice_number + '%', supplier_code or '', supplier_code or '', po_number or '', '%' + (po_number or '') + '%')
+    params = (
+        invoice_number or '', '%' + (invoice_number or '') + '%',
+        supplier_code or '', '%' + (supplier_code or '') + '%',
+        po_number or '', '%' + (po_number or '') + '%'
+    )
+
 
     # Execute query with parameters to prevent SQL injection
     # result = sf_conn.execute_query(query_f0411, params)
@@ -283,21 +288,21 @@ if st.session_state.search_type == 'invoice':
     # User input for invoice number (mandatory)
     st.session_state.invoice_number = st.text_input(
         "Enter Invoice Number:",
-        placeholder="Required",
+        placeholder="Ex. 1234",
         value=st.session_state.invoice_number
     )
 
     # User input for supplier code (optional)
     st.session_state.supplier_code = st.text_input(
         "Enter Supplier Code (RPAN8):",
-        placeholder="Optional",
+        placeholder="Ex. 5678",
         value=st.session_state.supplier_code
     )
 
     # User input for PO Number (optional)
     st.session_state.po_number = st.text_input(
         "Enter PO Number:",
-        placeholder="Optional",
+        placeholder="Ex. 9876",
         value=st.session_state.po_number
     )
 elif st.session_state.search_type == 'name':
@@ -320,24 +325,20 @@ else:
 if st.session_state.search_type in ['invoice', 'name']:
     if st.button("Check Invoice Status"):
         if st.session_state.search_type == 'invoice':
-            # Validate that the invoice number is provided
-            if st.session_state.invoice_number.strip() == '':
-                st.warning("Invoice Number is required. Please enter a valid Invoice Number.")
-            else:
-                with st.spinner("Processing Invoice Based Search...", show_time=True):
-                    df, status = get_invoice_status(
-                        st.session_state.invoice_number,
-                        st.session_state.supplier_code,
-                        st.session_state.po_number
-                    )
-                
-                if not df.empty and len(status) != 0:
-                    st.write(status + " Here is the details: ")
-                    st.dataframe(df)
-                elif df.empty and len(status) != 0:
-                    st.write(status)
-                elif not df.empty and len(status) == 0:
-                    st.write(df)
+            with st.spinner("Processing Invoice Based Search...", show_time=True):
+                df, status = get_invoice_status(
+                    st.session_state.invoice_number,
+                    st.session_state.supplier_code,
+                    st.session_state.po_number
+                )
+            
+            if not df.empty and len(status) != 0:
+                st.write(status + " Here is the details: ")
+                st.dataframe(df)
+            elif df.empty and len(status) != 0:
+                st.write(status)
+            elif not df.empty and len(status) == 0:
+                st.write(df)
         elif st.session_state.search_type == 'name':
             supplier_name = st.session_state.supplier_name.strip()
             # Enforce that only one field is provided
