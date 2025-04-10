@@ -6,20 +6,15 @@ import streamlit as st
 from modules import SF_Connection
 
 # Initialize session state variables for input fields
-if 'invoice_number' not in st.session_state:
-    st.session_state.invoice_number = ''
-if 'supplier_code' not in st.session_state:
-    st.session_state.supplier_code = ''
-if 'po_number' not in st.session_state:
-    st.session_state.po_number = ''
-if 'supplier_name' not in st.session_state:
-    st.session_state.supplier_name = ''
-# if 'company_name' not in st.session_state:
-#     st.session_state.company_name = ''
-if 'search_type' not in st.session_state:
-    st.session_state.search_type = None
-if 'supp_po_number' not in st.session_state:
-    st.session_state.supp_po_number = ''
+for key in ["invoice_number", "supplier_code", "po_number", "supplier_name", "supp_po_number", "search_type"]:
+    if key not in st.session_state:
+        st.session_state[key] = ''
+
+# -------------- Intialize button session for avoiding streamlit nested issue --------------
+# Initialize session state for buttons if not already present
+# for key in ["code_based_search", "name_based_search", "check_invoice_status"]:
+#     if key not in st.session_state:
+#         st.session_state[key] = False
 
 # Function to create and cache the Snowflake connection
 @st.cache_resource
@@ -62,23 +57,21 @@ def get_invoice_status(invoice_number, supplier_code = None, po_number=None):
     LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS COMPANY_NAME 
         ON LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0') = F0411.RPCO
 
-    WHERE (%s = '' OR TO_VARCHAR(F0411.RPVINV) LIKE %s)
-        AND (%s = '' OR TO_VARCHAR(F0411.RPAN8) LIKE %s)
-        AND (%s = '' OR TO_VARCHAR(F0411.RPPO) LIKE %s)
+    WHERE F0411.RPPO LIKE %s
+        AND (F0411.RPAN8 LIKE %s)
+        AND (F0411.RPVINV LIKE %s)
 
     ORDER BY RPVINV, RPDDJ DESC;
     """
 
     # Define the parameters 
     params = (
-        invoice_number or '', '%' + (invoice_number or '') + '%',
-        supplier_code or '', '%' + (supplier_code or '') + '%',
-        po_number or '', '%' + (po_number or '') + '%'
+        '%' + po_number + '%',
+        '%' + (supplier_code or '') + '%',
+        '%' + (invoice_number or '') + '%'
     )
 
-
     # Execute query with parameters to prevent SQL injection
-    # result = sf_conn.execute_query(query_f0411, params)
     result = sf_conn.import_df_from_SF_query(query_f0411, params)
     
     # ---------------------------------- String and DF response -----------------------------
@@ -115,14 +108,14 @@ def get_invoice_status(invoice_number, supplier_code = None, po_number=None):
                 else:
                     text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Still In Process."
         return result, text
-    
+     
     else:
         # If no invoice is found, consider the PO number query
         query_f4311 = """
             SELECT
             PDCO AS "Company",
-            PDDCTO AS "Order Type",
-            PDDOCO AS "Invoice Number",
+            PDDCTO AS "PO Type",
+            PDDOCO AS "PO Number",
                 CASE
                     WHEN PDLTTR = 220 AND PDNXTR = 240 THEN 'Open: Pending First Approval'
                     WHEN PDLTTR = 240 AND PDNXTR = 240 THEN 'Open: Approval Route'
@@ -138,7 +131,7 @@ def get_invoice_status(invoice_number, supplier_code = None, po_number=None):
             FROM world_production.world.F4311
             WHERE PDDOCO LIKE %s;
         """
-        params = ('%' + invoice_number + '%')
+        params = ('%' + po_number + '%')
         result_po = sf_conn.execute_query(query_f4311, params)
         if result_po:
             # Initialize an empty set to track seen tuples
@@ -147,14 +140,14 @@ def get_invoice_status(invoice_number, supplier_code = None, po_number=None):
             if len(unique_result_po) > 1:
                 df = pd.DataFrame(
                     unique_result_po,
-                    columns=['Company', 'Order Type', 'Invoice Number','Invoice Status']
+                    columns=['Company', 'PO Type', 'PO Number','Invoice Status']
                 )
                 return df, ''
             else:
                 company, order_type, _ , status= unique_result_po[0]
-                return pd.DataFrame(), f"Invoice Number: {invoice_number} from Company: {company} with Order Type: {order_type} has status: {status}."
+                return pd.DataFrame(), f"PO Number: {po_number} from Company: {company} with Order Type: {order_type} has status: {status}."
         else:
-            return pd.DataFrame(), "Invoice Number is not found."
+            return pd.DataFrame(), f"PO Number: {po_number} is not found."
 
 def get_supplier_name_status(supplier_name, supp_po_number=None):
     """
@@ -276,15 +269,28 @@ st.title("Invoice Status Checker")
 # Two buttons for selecting the search type
 col1, col2 = st.columns(2)
 with col1:
-    if st.button("Invoice Based Search"):
-        st.session_state.search_type = 'invoice'
+    if st.button("Code Based Search", key="code_based_search"):
+        st.session_state.search_type = 'code'
 with col2:
-    if st.button("Supplier Name Based Search"):
+    if st.button("Supplier Name Based Search", key="name_based_search"):
         st.session_state.search_type = 'name'
 
 # Conditional rendering of input fields based on search type selection
-if st.session_state.search_type == 'invoice':
-    st.subheader("Invoice Based Search")
+if st.session_state.search_type == 'code':
+    st.subheader("Code Based Search")
+    # User input for PO Number (optional)
+    st.session_state.po_number = st.text_input(
+        "Enter PO Number:",
+        placeholder="Ex. 9876",
+        value=st.session_state.po_number
+    )
+
+    # User input for supplier code (optional)
+    st.session_state.supplier_code = st.text_input(
+        "Enter Supplier Code:",
+        placeholder="Ex. 5678",
+        value=st.session_state.supplier_code
+    )
     # User input for invoice number (mandatory)
     st.session_state.invoice_number = st.text_input(
         "Enter Invoice Number:",
@@ -292,19 +298,6 @@ if st.session_state.search_type == 'invoice':
         value=st.session_state.invoice_number
     )
 
-    # User input for supplier code (optional)
-    st.session_state.supplier_code = st.text_input(
-        "Enter Supplier Code (RPAN8):",
-        placeholder="Ex. 5678",
-        value=st.session_state.supplier_code
-    )
-
-    # User input for PO Number (optional)
-    st.session_state.po_number = st.text_input(
-        "Enter PO Number:",
-        placeholder="Ex. 9876",
-        value=st.session_state.po_number
-    )
 elif st.session_state.search_type == 'name':
     st.subheader("Supplier Name Based Search")
     # User input for Supplier Name (optional)
@@ -322,23 +315,28 @@ else:
     st.write("Please select a search type above to display the corresponding input fields.")
 
 # Button to check status, displayed only when a search type is selected
-if st.session_state.search_type in ['invoice', 'name']:
-    if st.button("Check Invoice Status"):
-        if st.session_state.search_type == 'invoice':
-            with st.spinner("Processing Invoice Based Search...", show_time=True):
-                df, status = get_invoice_status(
-                    st.session_state.invoice_number,
-                    st.session_state.supplier_code,
-                    st.session_state.po_number
-                )
-            
-            if not df.empty and len(status) != 0:
-                st.write(status + " Here is the details: ")
-                st.dataframe(df)
-            elif df.empty and len(status) != 0:
-                st.write(status)
-            elif not df.empty and len(status) == 0:
-                st.write(df)
+if st.session_state.search_type in ['code', 'name']:
+    if st.button("Check Invoice Status", key="check_invoice_status"):
+        if st.session_state.search_type == 'code':
+            if (st.session_state.invoice_number.strip() == '' and
+                st.session_state.supplier_code.strip() == '' and
+                st.session_state.po_number.strip() == ''):
+                st.warning("Please Fill up at least one filed")
+            else:
+                with st.spinner("Processing Invoice Based Search...", show_time=True):
+                    df, status = get_invoice_status(
+                        st.session_state.invoice_number,
+                        st.session_state.supplier_code,
+                        st.session_state.po_number
+                    )
+                
+                if not df.empty and len(status) != 0:
+                    st.write(status + " Here is the details: ")
+                    st.dataframe(df)
+                elif df.empty and len(status) != 0:
+                    st.write(status)
+                elif not df.empty and len(status) == 0:
+                    st.write(df)
         elif st.session_state.search_type == 'name':
             supplier_name = st.session_state.supplier_name.strip()
             # Enforce that only one field is provided
