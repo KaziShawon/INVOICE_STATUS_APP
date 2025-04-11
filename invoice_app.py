@@ -282,27 +282,27 @@ if __name__ == "__main__":
     if "result_df" not in st.session_state:
         st.session_state["result_df"] = None
 
-    # -------------- Intialize button session for avoiding streamlit nested issue --------------
-    # Initialize session state for buttons if not already present
-    # for key in ["code_based_search", "name_based_search", "check_invoice_status"]:
-    #     if key not in st.session_state:
-    #         st.session_state[key] = False
-
     # Streamlit app interface
     st.title("Invoice Status Checker")
 
     # Two buttons for selecting the search type
     col1, col2 = st.columns(2)
     with col1:
-        if st.button("Code Based Search", key="code_based_search"):
+        if st.button("Code Based Search"):
             st.session_state.search_type = 'code'
     with col2:
-        if st.button("Supplier Name Based Search", key="name_based_search"):
+        if st.button("Supplier Name Based Search"):
             st.session_state.search_type = 'name'
 
     # Conditional rendering of input fields based on search type selection
     if st.session_state.search_type == 'code':
         st.subheader("Code Based Search")
+        # User input for invoice number (mandatory)
+        st.session_state.invoice_number = st.text_input(
+            "Enter Invoice Number:",
+            placeholder="Ex. 1234",
+            value=st.session_state.invoice_number
+        )
         # User input for PO Number (optional)
         st.session_state.po_number = st.text_input(
             "Enter PO Number:",
@@ -315,12 +315,6 @@ if __name__ == "__main__":
             "Enter Supplier Code:",
             placeholder="Ex. 5678",
             value=st.session_state.supplier_code
-        )
-        # User input for invoice number (mandatory)
-        st.session_state.invoice_number = st.text_input(
-            "Enter Invoice Number:",
-            placeholder="Ex. 1234",
-            value=st.session_state.invoice_number
         )
 
     elif st.session_state.search_type == 'name':
@@ -341,7 +335,7 @@ if __name__ == "__main__":
 
     # Button to check status, displayed only when a search type is selected
     if st.session_state.search_type in ['code', 'name']:
-        if st.button("Check Invoice Status", key="check_invoice_status"):
+        if st.button("Check Invoice Status"):
             if st.session_state.search_type == 'code':
                 if (st.session_state.invoice_number.strip() == '' and
                     st.session_state.supplier_code.strip() == '' and
@@ -378,16 +372,18 @@ if __name__ == "__main__":
                         st.write(json.dumps(status))
 
     # Filtering section - this will only be displayed if a dataframe is available in session state
-    if st.session_state.result_df is not None and not st.session_state.result_df.empty:
-        st.subheader("Filter Results By Company")
-        # Checkbox to activate filtering, with a unique key for persistence
-        filter_active = st.checkbox("Filter", key="filter_checkbox")
-        if filter_active:
-            # Get unique company names from the stored dataframe
-            companies = st.session_state.result_df["Company Name"].unique().tolist()
-            # Multiselect for choosing companies, with its own key
-            selected_companies = st.multiselect("Choose Company Name", companies, key="company_multiselect")
-            # Apply filtering if the user selects any companies
-            if selected_companies:
-                filtered_df = st.session_state.result_df[st.session_state.result_df['Company Name'].isin(selected_companies)]
-                st.dataframe(filtered_df)
+    if (st.session_state.search_type == 'code' and 
+        st.session_state.result_df is not None and 
+        not st.session_state.result_df.empty):
+            st.subheader("Filter Results By Company")
+            # Checkbox to activate filtering, with a unique key for persistence
+            filter_active = st.checkbox("Filter", key="filter_checkbox")
+            if filter_active:
+                # Get unique company names from the stored dataframe
+                companies = st.session_state.result_df["Company Name"].unique().tolist()
+                # Multiselect for choosing companies, with its own key
+                selected_companies = st.multiselect("Choose Company Name", companies, key="company_multiselect")
+                # Apply filtering if the user selects any companies
+                if selected_companies:
+                    filtered_df = st.session_state.result_df[st.session_state.result_df['Company Name'].isin(selected_companies)]
+                    st.dataframe(filtered_df)
