@@ -351,11 +351,11 @@ if __name__ == "__main__":
                         st.session_state.result_df = df.sort_values(by="Invoice Due Date", ascending=False)
                     if not df.empty and len(status) != 0:
                         st.write(status + " Here is the details: ")
-                        st.dataframe(df)
+                        st.dataframe(st.session_state.result_df)
                     elif df.empty and len(status) != 0:
                         st.write(status)
                     elif not df.empty and len(status) == 0:
-                        st.write(df)
+                        st.write(st.session_state.result_df)
             elif st.session_state.search_type == 'name':
                 supplier_name = st.session_state.supplier_name.strip()
                 # Enforce that only one field is provided
