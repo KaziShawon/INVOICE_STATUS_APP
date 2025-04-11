@@ -257,6 +257,9 @@ if __name__ == "__main__":
     for key in ["invoice_number", "supplier_code", "po_number", "supplier_name", "supp_po_number", "search_type"]:
         if key not in st.session_state:
             st.session_state[key] = ''
+    
+    if "result_df" not in st.session_state:
+        st.session_state["result_df"] = None
 
     # -------------- Intialize button session for avoiding streamlit nested issue --------------
     # Initialize session state for buttons if not already present
@@ -330,7 +333,7 @@ if __name__ == "__main__":
                             st.session_state.supplier_code,
                             st.session_state.po_number
                         )
-                    
+                        st.session_state.result_df = df.sort_values(by="Invoice Due Date", ascending=False)
                     if not df.empty and len(status) != 0:
                         st.write(status + " Here is the details: ")
                         st.dataframe(df)
@@ -352,3 +355,18 @@ if __name__ == "__main__":
                         st.dataframe(status)
                     else:
                         st.write(json.dumps(status))
+
+    # Filtering section - this will only be displayed if a dataframe is available in session state
+    if st.session_state.result_df is not None and not st.session_state.result_df.empty:
+        st.subheader("Filter Results By Company")
+        # Checkbox to activate filtering, with a unique key for persistence
+        filter_active = st.checkbox("Filter", key="filter_checkbox")
+        if filter_active:
+            # Get unique company names from the stored dataframe
+            companies = st.session_state.result_df["Company Name"].unique().tolist()
+            # Multiselect for choosing companies, with its own key
+            selected_companies = st.multiselect("Choose Company Name", companies, key="company_multiselect")
+            # Apply filtering if the user selects any companies
+            if selected_companies:
+                filtered_df = st.session_state.result_df[st.session_state.result_df['Company Name'].isin(selected_companies)]
+                st.dataframe(filtered_df)
