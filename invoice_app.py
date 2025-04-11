@@ -19,39 +19,57 @@ def get_snowflake_connection():
     return sf_conn
 
 # Function to get invoice status based on user input
-def get_invoice_status(invoice_number, supplier_code = None, po_number=None):
+def get_invoice_status(invoice_number=None, supplier_code = None, po_number=None):
     # Initialize Snowflake connection
     sf_conn = get_snowflake_connection()
 
     # SQL query to fetch invoice status, now including Supplier Code (RPAN8)
     query_f0411 = """
-    SELECT RPCO AS "Company", 
-        F0411.RPVINV AS "Invoice Number", 
-        F0411.RPAN8 AS "Supplier_Code",
-        COALESCE(SUPPLIER_NAME.ABALPH, 'Unknown') AS "Supplier Name",
-        COALESCE(COMPANY_NAME.ABALPH, 'Unknown') AS "Company Name",
-        F0411.RPDDJ AS "Invoice Due Date",
+        SELECT 
+            F0411.RPCO AS "Company", 
+            F0411.RPVINV AS "Invoice Number", 
+            F0411.RPAN8 AS "Supplier_Code",
+            COALESCE(SUPPLIER_NAME.ABALPH, 'Unknown') AS "Supplier Name",
+            COALESCE(COMPANY_NAME.ABALPH, 'Unknown') AS "Company Name",
+            F0411.RPDDJ AS "Invoice Due Date",
             CASE
-                WHEN RPPST = 'P' THEN 'Paid'
-                WHEN RPPST = 'A' THEN 'Approved for payment'
-                WHEN RPPST = '#' THEN 'In payment process'
+                WHEN F0411.RPPST = 'P' THEN 'Paid'
+                WHEN F0411.RPPST = 'A' THEN 'Approved for payment'
+                WHEN F0411.RPPST = '#' THEN 'In payment process'
                 ELSE 'Unknown status'
             END AS "Invoice Status",
-        RPPO AS "PO Number"
-    FROM WORLD_PRODUCTION.WORLD.F0411
+            F0411.RPPO AS "PO Number",
+            PD.RMDMTJ AS "Payment Date"
+            
+        FROM WORLD_PRODUCTION.WORLD.F0411
 
-    LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS SUPPLIER_NAME 
-        ON SUPPLIER_NAME.ABAN8 = F0411.RPAN8
+        LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS SUPPLIER_NAME 
+            ON F0411.RPAN8 = SUPPLIER_NAME.ABAN8
 
-    LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS COMPANY_NAME 
-        ON LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0') = F0411.RPCO
+        LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS COMPANY_NAME 
+            ON F0411.RPCO = LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0')
 
-    WHERE F0411.RPPO LIKE %s
-        AND (F0411.RPAN8 LIKE %s)
-        AND (F0411.RPVINV LIKE %s)
+        LEFT JOIN (
+            SELECT 
+                F0413.RMPYID,
+                F0413.RMDMTJ,
+                F0414.RNDOC,
+                F0414.RNDCT,
+                F0414.RNSFX
+            FROM WORLD_PRODUCTION.WORLD.F0413 AS F0413
+            INNER JOIN WORLD_PRODUCTION.WORLD.F0414 AS F0414
+                ON F0414.RNPYID = F0413.RMPYID
+        ) AS PD
+            ON F0411.RPDOC = PD.RNDOC
+            AND F0411.RPDCT = PD.RNDCT
+            AND F0411.RPSFX = PD.RNSFX
 
-    ORDER BY RPVINV, RPDDJ DESC;
-    """
+        WHERE F0411.RPPO LIKE %s
+        AND F0411.RPAN8 LIKE %s
+        AND F0411.RPVINV LIKE %s
+
+        ORDER BY F0411.RPVINV, F0411.RPDDJ DESC;
+        """
 
     # Define the parameters 
     params = (
@@ -100,43 +118,46 @@ def get_invoice_status(invoice_number, supplier_code = None, po_number=None):
      
     else:
         # If no invoice is found, consider the PO number query
-        query_f4311 = """
-            SELECT
-            PDCO AS "Company",
-            PDDCTO AS "PO Type",
-            PDDOCO AS "PO Number",
-                CASE
-                    WHEN PDLTTR = 220 AND PDNXTR = 240 THEN 'Open: Pending First Approval'
-                    WHEN PDLTTR = 240 AND PDNXTR = 240 THEN 'Open: Approval Route'
-                    WHEN PDLTTR = 240 AND PDNXTR = 280 THEN 'Open: Fully Approved'
-                    WHEN PDLTTR = 280 AND PDNXTR = 400 THEN 'Open: Order Printed'
-                    WHEN PDLTTR = 380 AND PDNXTR = 400 THEN 'Open: Printed OK Type'
-                    WHEN PDLTTR = 400 AND PDNXTR = 400 THEN 'Open: Partially Received Order'
-                    WHEN PDLTTR = 999 AND PDNXTR = 400 THEN 'Reopened: Reversed Order'
-                    WHEN PDLTTR = 980 AND PDNXTR = 999 THEN 'Order Canceled'
-                    WHEN PDLTTR = 400 AND PDNXTR = 999 THEN 'Order Fully Received'
-                    ELSE 'Unknown Status'
-                END AS "Invoice Status"
-            FROM world_production.world.F4311
-            WHERE PDDOCO LIKE %s;
-        """
-        params = ('%' + po_number + '%')
-        result_po = sf_conn.execute_query(query_f4311, params)
-        if result_po:
-            # Initialize an empty set to track seen tuples
-            seen = set()
-            unique_result_po = [item for item in result_po if not (item in seen or seen.add(item))]
-            if len(unique_result_po) > 1:
-                df = pd.DataFrame(
-                    unique_result_po,
-                    columns=['Company', 'PO Type', 'PO Number','Invoice Status']
-                )
-                return df, ''
+        if invoice_number:
+            query_f4311 = """
+                SELECT
+                PDCO AS "Company",
+                PDDCTO AS "PO Type",
+                PDDOCO AS "PO Number",
+                    CASE
+                        WHEN PDLTTR = 220 AND PDNXTR = 240 THEN 'Open: Pending First Approval'
+                        WHEN PDLTTR = 240 AND PDNXTR = 240 THEN 'Open: Approval Route'
+                        WHEN PDLTTR = 240 AND PDNXTR = 280 THEN 'Open: Fully Approved'
+                        WHEN PDLTTR = 280 AND PDNXTR = 400 THEN 'Open: Order Printed'
+                        WHEN PDLTTR = 380 AND PDNXTR = 400 THEN 'Open: Printed OK Type'
+                        WHEN PDLTTR = 400 AND PDNXTR = 400 THEN 'Open: Partially Received Order'
+                        WHEN PDLTTR = 999 AND PDNXTR = 400 THEN 'Reopened: Reversed Order'
+                        WHEN PDLTTR = 980 AND PDNXTR = 999 THEN 'Order Canceled'
+                        WHEN PDLTTR = 400 AND PDNXTR = 999 THEN 'Order Fully Received'
+                        ELSE 'Unknown Status'
+                    END AS "Invoice Status"
+                FROM world_production.world.F4311
+                WHERE PDDOCO LIKE %s;
+            """
+            params = ('%' + po_number + '%')
+            result_po = sf_conn.execute_query(query_f4311, params)
+            if result_po:
+                # Initialize an empty set to track seen tuples
+                seen = set()
+                unique_result_po = [item for item in result_po if not (item in seen or seen.add(item))]
+                if len(unique_result_po) > 1:
+                    df = pd.DataFrame(
+                        unique_result_po,
+                        columns=['Company', 'PO Type', 'PO Number','Invoice Status']
+                    )
+                    return df, ''
+                else:
+                    company, order_type, _ , status= unique_result_po[0]
+                    return pd.DataFrame(), f"PO Number: {po_number} from Company: {company} with Order Type: {order_type} has status: {status}."
             else:
-                company, order_type, _ , status= unique_result_po[0]
-                return pd.DataFrame(), f"PO Number: {po_number} from Company: {company} with Order Type: {order_type} has status: {status}."
+                return pd.DataFrame(), f"PO Number: {po_number} is not found."
         else:
-            return pd.DataFrame(), f"PO Number: {po_number} is not found."
+            return pd.DataFrame(), f"No Record is found with this PO Number: {po_number}"
 
 def get_supplier_name_status(supplier_name, supp_po_number=None):
     """
@@ -325,7 +346,7 @@ if __name__ == "__main__":
                 if (st.session_state.invoice_number.strip() == '' and
                     st.session_state.supplier_code.strip() == '' and
                     st.session_state.po_number.strip() == ''):
-                    st.warning("Please Fill up at least one filed")
+                        st.warning("Please Fill up at least one filed")
                 else:
                     with st.spinner("Processing Invoice Based Search...", show_time=True):
                         df, status = get_invoice_status(
