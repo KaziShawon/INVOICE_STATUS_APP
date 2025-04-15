@@ -114,50 +114,47 @@ def get_invoice_status(invoice_number=None, supplier_code = None, po_number=None
                     text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Fully Paid."
                 else:
                     text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Still In Process."
-        return result, text
+        return result.sort_values(by="Invoice Due Date", ascending=False), text
      
     else:
-        # If no invoice is found, consider the PO number query
-        if invoice_number:
-            query_f4311 = """
-                SELECT
-                PDCO AS "Company",
-                PDDCTO AS "PO Type",
-                PDDOCO AS "PO Number",
-                    CASE
-                        WHEN PDLTTR = 220 AND PDNXTR = 240 THEN 'Open: Pending First Approval'
-                        WHEN PDLTTR = 240 AND PDNXTR = 240 THEN 'Open: Approval Route'
-                        WHEN PDLTTR = 240 AND PDNXTR = 280 THEN 'Open: Fully Approved'
-                        WHEN PDLTTR = 280 AND PDNXTR = 400 THEN 'Open: Order Printed'
-                        WHEN PDLTTR = 380 AND PDNXTR = 400 THEN 'Open: Printed OK Type'
-                        WHEN PDLTTR = 400 AND PDNXTR = 400 THEN 'Open: Partially Received Order'
-                        WHEN PDLTTR = 999 AND PDNXTR = 400 THEN 'Reopened: Reversed Order'
-                        WHEN PDLTTR = 980 AND PDNXTR = 999 THEN 'Order Canceled'
-                        WHEN PDLTTR = 400 AND PDNXTR = 999 THEN 'Order Fully Received'
-                        ELSE 'Unknown Status'
-                    END AS "Invoice Status"
-                FROM world_production.world.F4311
-                WHERE PDDOCO LIKE %s;
-            """
-            params = ('%' + po_number + '%')
-            result_po = sf_conn.execute_query(query_f4311, params)
-            if result_po:
-                # Initialize an empty set to track seen tuples
-                seen = set()
-                unique_result_po = [item for item in result_po if not (item in seen or seen.add(item))]
-                if len(unique_result_po) > 1:
-                    df = pd.DataFrame(
-                        unique_result_po,
-                        columns=['Company', 'PO Type', 'PO Number','Invoice Status']
-                    )
-                    return df, ''
-                else:
-                    company, order_type, _ , status= unique_result_po[0]
-                    return pd.DataFrame(), f"PO Number: {po_number} from Company: {company} with Order Type: {order_type} has status: {status}."
+        # If no PO number is not found in f0411, then fall back to f4311 table
+        query_f4311 = """
+            SELECT
+            PDCO AS "Company",
+            PDDCTO AS "PO Type",
+            PDDOCO AS "PO Number",
+                CASE
+                    WHEN PDLTTR = 220 AND PDNXTR = 240 THEN 'Open: Pending First Approval'
+                    WHEN PDLTTR = 240 AND PDNXTR = 240 THEN 'Open: Approval Route'
+                    WHEN PDLTTR = 240 AND PDNXTR = 280 THEN 'Open: Fully Approved'
+                    WHEN PDLTTR = 280 AND PDNXTR = 400 THEN 'Open: Order Printed'
+                    WHEN PDLTTR = 380 AND PDNXTR = 400 THEN 'Open: Printed OK Type'
+                    WHEN PDLTTR = 400 AND PDNXTR = 400 THEN 'Open: Partially Received Order'
+                    WHEN PDLTTR = 999 AND PDNXTR = 400 THEN 'Reopened: Reversed Order'
+                    WHEN PDLTTR = 980 AND PDNXTR = 999 THEN 'Order Canceled'
+                    WHEN PDLTTR = 400 AND PDNXTR = 999 THEN 'Order Fully Received'
+                    ELSE 'Unknown Status'
+                END AS "Invoice Status"
+            FROM world_production.world.F4311
+            WHERE PDDOCO LIKE %s;
+        """
+        params = ('%' + po_number + '%')
+        result_po = sf_conn.execute_query(query_f4311, params)
+        if result_po:
+            # Initialize an empty set to track seen tuples
+            seen = set()
+            unique_result_po = [item for item in result_po if not (item in seen or seen.add(item))]
+            if len(unique_result_po) > 1:
+                df = pd.DataFrame(
+                    unique_result_po,
+                    columns=['Company', 'PO Type', 'PO Number','Invoice Status']
+                )
+                return df, ''
             else:
-                return pd.DataFrame(), f"PO Number: {po_number} is not found."
+                company, order_type, _ , status= unique_result_po[0]
+                return pd.DataFrame(), f"PO Number: {po_number} from Company: {company} with Order Type: {order_type} has status: {status}."
         else:
-            return pd.DataFrame(), f"No Record is found with this PO Number: {po_number}"
+            return pd.DataFrame(), f"PO Number: {po_number} is not found."
 
 def get_supplier_name_status(supplier_name, supp_po_number=None):
     """
@@ -348,7 +345,7 @@ if __name__ == "__main__":
                             st.session_state.supplier_code,
                             st.session_state.po_number
                         )
-                        st.session_state.result_df = df.sort_values(by="Invoice Due Date", ascending=False)
+                        st.session_state.result_df = df
                     if not df.empty and len(status) != 0:
                         st.write(status + " Here is the details: ")
                         st.dataframe(st.session_state.result_df)
