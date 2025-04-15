@@ -257,17 +257,6 @@ def get_company_name_status(company_name):
     else:
         # If no records found or only one, return a message indicating no records found
         return f"No Record is found with this company name: {company_name.replace('%', ' ')}"
-        
-# Define the callback function for multi invoice inputs.
-def update_multi_invoices(i):
-    # Retrieve the current value from the corresponding text input.
-    current_value = st.session_state.get(f"multi_invoice_{i}", "")
-    # Update the multi_invoices list at the specific index.
-    if i < len(st.session_state.multi_invoices):
-        st.session_state.multi_invoices[i] = current_value
-    # If this input is the last one and not empty, then add a new empty input.
-    if i == len(st.session_state.multi_invoices) - 1 and current_value.strip() != "":
-        st.session_state.multi_invoices.append("")
     
 if __name__ == "__main__":
     # Initialize session state variables for input fields and dynamic multi-invoice list.
@@ -276,10 +265,7 @@ if __name__ == "__main__":
         "supp_po_number", "search_type", "invoice_search_type", "multi_invoices"
     ]:
         if key not in st.session_state:
-            if key == "multi_invoices":
-                st.session_state[key] = [""]  # Start with one empty invoice input.
-            else:
-                st.session_state[key] = ''
+            st.session_state[key] = ''
     
     if "result_df" not in st.session_state:
         st.session_state["result_df"] = None
@@ -324,22 +310,12 @@ if __name__ == "__main__":
                 value=st.session_state.supplier_code
             )
         elif st.session_state.invoice_search_type == 'Multi Invoice Status':
-            # Multi-invoice dynamic input fields.
-            st.write("Enter multiple Invoice Numbers (an extra field will appear as you fill in the last one):")
-            # Ensure the multi_invoices list exists.
-            if "multi_invoices" not in st.session_state or not st.session_state.multi_invoices:
-                st.session_state.multi_invoices = [""]
-
-            # Render text inputs for each invoice number using an on_change callback.
-            for i, inv in enumerate(st.session_state.multi_invoices):
-                st.text_input(
-                    label=f"Invoice Number {i+1}:",
-                    value=inv,
-                    key=f"multi_invoice_{i}",
-                    on_change=update_multi_invoices,
-                    args=(i,)
-                )
-
+            # Single input field for comma separated invoice numbers.
+            st.session_state.multi_invoices = st.text_input(
+                "Enter Invoice Numbers (comma separated):",
+                placeholder="Ex. 1234, 5678, 9012",
+                value=st.session_state.multi_invoices
+            )
             # Optionally include PO Number and Supplier Code for multi-invoice search.
             st.session_state.po_number = st.text_input(
                 "Enter PO Number (Optional):",
@@ -392,18 +368,12 @@ if __name__ == "__main__":
                         elif not df.empty and len(status) == 0:
                             st.write(st.session_state.result_df)
                 elif st.session_state.invoice_search_type == 'Multi Invoice Status':
-                    # Gather all nonempty invoice numbers from the dynamic inputs.
-                    invoices = []
-                    # Loop over all text inputs (we use keys "multi_invoice_i").
-                    for key in st.session_state.keys():
-                        if key.startswith("multi_invoice_"):
-                            val = st.session_state[key].strip()
-                            if val:
-                                invoices.append(val)
-                    if not invoices:
-                        st.warning("Please enter at least one Invoice Number.")
+                    # Process comma-separated invoice input.
+                    invoice_str = st.session_state.multi_invoices.strip()
+                    if invoice_str == "":
+                        st.warning("Please enter at least one Invoice Number (comma separated).")
                     else:
-                        results = []
+                        invoices = [inv.strip() for inv in invoice_str.split(",") if inv.strip()]
                         with st.spinner("Processing Multiple Invoice Based Search...", show_time=True):
                             df, status = get_invoice_status(
                                 invoices,
