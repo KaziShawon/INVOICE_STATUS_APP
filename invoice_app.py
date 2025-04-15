@@ -199,7 +199,7 @@ def get_supplier_name_status(supplier_name, supp_po_number=None):
     # Check if more than one record is found for the supplier
     if result_supp_df.shape[0] > 1:
         # Return the DataFrame if multiple records are found for the supplier
-        return result_supp_df
+        return result_supp_df.sort_values(by="Invoice Due Date", ascending=False)
     else:
         # If no records found or only one, return a message indicating no records found
         return f"No Record is found with this supplier name: {supplier_name}"
@@ -253,7 +253,7 @@ def get_company_name_status(company_name):
     # Check if more than one record is found for the company
     if result_comp_df.shape[0] > 1:
         # Return the DataFrame if multiple records are found for the company
-        return result_comp_df
+        return result_comp_df.sort_values(by="Invoice Due Date", ascending=False)
     else:
         # If no records found or only one, return a message indicating no records found
         return f"No Record is found with this company name: {company_name.replace('%', ' ')}"
@@ -395,10 +395,11 @@ if __name__ == "__main__":
                 else:
                     with st.spinner("Processing Supplier Name Based Search...", show_time=True):
                         status = get_supplier_name_status(supplier_name, st.session_state.supp_po_number)
+                        st.session_state.result_df = status
                     if isinstance(status, str):
                         st.write(f"Status: {status}")
                     elif isinstance(status, pd.DataFrame):
-                        st.dataframe(status)
+                        st.dataframe(st.session_state.result_df)
                     else:
                         st.write(json.dumps(status))
 
@@ -414,3 +415,9 @@ if __name__ == "__main__":
                 if selected_companies:
                     filtered_df = st.session_state.result_df[st.session_state.result_df['Company Name'].isin(selected_companies)]
                     st.dataframe(filtered_df)
+    if (st.session_state.result_df is not None and 
+        not st.session_state.result_df.empty):
+        if st.button("Refresh App"):
+            for key in list(st.session_state.keys()):
+                del st.session_state[key]
+            st.rerun()
