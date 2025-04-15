@@ -157,42 +157,74 @@ def get_supplier_name_status(supplier_name, supp_po_number=None):
     """
     # Initialize Snowflake connection using an existing connection method
     sf_conn = get_snowflake_connection()
-    # SQL query to fetch supplier invoice details and status
     supp_query = """
-    SELECT 
-
-        F0411.RPVINV AS "Invoice Number",
-        F0411.RPAN8 AS "Supplier Code",
-        COALESCE(SUPPLIER_NAME.ABALPH, 'Unknown') AS "Supplier Name",
-        COALESCE(COMPANY_NAME.ABALPH, 'Unknown') AS "Company Name",
-        F0411.RPDDJ AS "Invoice Due Date",
-        
-        CASE
-            WHEN F0411.RPPST = 'P' THEN 'Paid'
-            WHEN F0411.RPPST = 'A' THEN 'Approved for payment'
-            WHEN F0411.RPPST = '#' THEN 'In payment process'
-            ELSE 'Unknown status'
-        END AS "Invoice Status",
-        
-        F0411.RPPO AS "PO Number"
-    
-    FROM WORLD_PRODUCTION.WORLD.F0411
-
-    LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS SUPPLIER_NAME 
-        ON SUPPLIER_NAME.ABAN8 = F0411.RPAN8
-    LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS COMPANY_NAME 
-        ON LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0') = F0411.RPCO
-        
-    WHERE SUPPLIER_NAME.ABALPH ILIKE %s
-        AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
-        AND (%s = '' OR RPPO ILIKE %s)
-
-    ORDER BY F0411.RPVINV, F0411.RPDDJ DESC;
+        SELECT *
+        FROM (
+            SELECT 
+                F0411.RPVINV AS "Invoice Number",
+                F0411.RPAN8 AS "Supplier Code",
+                COALESCE(SUPPLIER_NAME.ABALPH, 'Unknown') AS "Supplier Name",
+                COALESCE(COMPANY_NAME.ABALPH, 'Unknown') AS "Company Name",
+                F0411.RPDDJ AS "Invoice Due Date",
+                CASE
+                    WHEN F0411.RPPST = 'P' THEN 'Paid'
+                    WHEN F0411.RPPST = 'A' THEN 'Approved for payment'
+                    WHEN F0411.RPPST = '#' THEN 'In payment process'
+                    ELSE 'Unknown status'
+                END AS "Invoice Status",
+                F0411.RPPO AS "PO Number"
+            FROM WORLD_PRODUCTION.WORLD.F0411
+            LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS SUPPLIER_NAME 
+                ON SUPPLIER_NAME.ABAN8 = F0411.RPAN8
+            LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS COMPANY_NAME 
+                ON LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0') = F0411.RPCO
+            WHERE SUPPLIER_NAME.ABALPH ILIKE %s
+                AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
+                AND (%s = '' OR RPPO ILIKE %s)
+                
+            UNION
+            
+            SELECT 
+                F0411.RPVINV AS "Invoice Number",
+                F0411.RPAN8 AS "Supplier Code",
+                COALESCE(SUPPLIER_NAME.ABALPH, 'Unknown') AS "Supplier Name",
+                COALESCE(COMPANY_NAME.ABALPH, 'Unknown') AS "Company Name",
+                F0411.RPDDJ AS "Invoice Due Date",
+                CASE
+                    WHEN F0411.RPPST = 'P' THEN 'Paid'
+                    WHEN F0411.RPPST = 'A' THEN 'Approved for payment'
+                    WHEN F0411.RPPST = '#' THEN 'In payment process'
+                    ELSE 'Unknown status'
+                END AS "Invoice Status",
+                F0411.RPPO AS "PO Number"
+            FROM E1_PRODUCTION.E1.F0411
+            LEFT JOIN E1_PRODUCTION.E1.F0101 AS SUPPLIER_NAME 
+                ON SUPPLIER_NAME.ABAN8 = F0411.RPAN8
+            LEFT JOIN E1_PRODUCTION.E1.F0101 AS COMPANY_NAME 
+                ON LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0') = F0411.RPCO
+            WHERE SUPPLIER_NAME.ABALPH ILIKE %s
+                AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
+                AND (%s = '' OR RPPO ILIKE %s)
+        ) AS combined_results
+        ORDER BY "Invoice Number", "Invoice Due Date" DESC;
     """
 
     # Clean the supplier name to handle spaces and convert it to upper case for case-insensitive matching
-    supplier_name = supplier_name.replace(' ', '%')
-    params = ('%' + supplier_name.upper() + '%', supp_po_number or '', '%' + (supp_po_number or '') + '%')
+    supplier_name_clean = supplier_name.replace(' ', '%')
+    supplier_name_param = '%' + supplier_name_clean.upper() + '%'
+    # Handle the purchase order filter: if supp_po_number is empty, use an empty string
+    po_param = supp_po_number or ''
+    po_ilike_param = '%' + (supp_po_number or '') + '%'
+
+    # Construct the parameter tuple for the union query (six placeholders)
+    params = (
+        supplier_name_param,  # For first query supplier name filter
+        po_param,             # For first query PO empty check
+        po_ilike_param,       # For first query PO ILIKE comparison
+        supplier_name_param,  # For second query supplier name filter
+        po_param,             # For second query PO empty check
+        po_ilike_param        # For second query PO ILIKE comparison
+    )
 
     # Execute the query and return the result as a Pandas DataFrame
     result_supp_df = sf_conn.import_df_from_SF_query(supp_query, params)
