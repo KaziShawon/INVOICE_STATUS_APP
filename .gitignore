@@ -3,7 +3,6 @@
 **.csv
 **.xlsx
 **.vscode
-**__init__.py
 **__pycache__
 **.lock
 
