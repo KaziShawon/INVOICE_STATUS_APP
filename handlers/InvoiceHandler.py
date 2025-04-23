@@ -10,6 +10,7 @@ class InvoiceHandler:
         result = self.sf_conn.import_df_from_SF_query(query, params)
         
         if result.shape[0] > 0:
+            cols = result.columns.tolist()
             if result['Invoice Number'].nunique() > 1:
                 text = "Final Payment Status Cannot be Provided to Multiple Invoices."
             else:
@@ -24,7 +25,12 @@ class InvoiceHandler:
                         text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Fully Paid."
                     else:
                         text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Still In Process."
-            return result.sort_values(by="Invoice Due Date", ascending=False, ignore_index=True), text
+            
+            group_cols = [col for col in result.columns if col not in ['Open Amount', 'Gross Amount', 'Payment Date']]
+            return result.groupby(group_cols, as_index=False).agg({
+                'Open Amount': 'sum',
+                'Gross Amount': 'sum'
+            }).sort_values(by="Invoice Due Date", ascending=False, ignore_index=True), text
         else:
             query, params = self.query_builder.invoice_f4311_query(po_number)
             result_po = self.sf_conn.execute_query(query, params)

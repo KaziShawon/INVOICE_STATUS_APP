@@ -12,9 +12,11 @@ class QueryBuilder:
             SELECT 
                 F0411.RPCO AS "Company", 
                 F0411.RPVINV AS "Invoice Number", 
-                F0411.RPAN8 AS "Supplier_Code",
+                F0411.RPAN8 AS "Supplier Code",
                 COALESCE(SUPPLIER_NAME.ABALPH, 'Unknown') AS "Supplier Name",
                 COALESCE(COMPANY_NAME.ABALPH, 'Unknown') AS "Gildan's Company Name",
+                F0411.RPAAP AS "Open Amount",
+                F0411.RPAG AS "Gross Amount",
                 F0411.RPDDJ AS "Invoice Due Date",
                 CASE
                     WHEN F0411.RPPST = 'P' THEN 'Paid'
