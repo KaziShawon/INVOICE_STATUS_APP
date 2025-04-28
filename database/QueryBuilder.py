@@ -67,17 +67,30 @@ class QueryBuilder:
             PDDCTO AS "PO Type",
             PDDOCO AS "PO Number",
                 CASE
-                    WHEN PDLTTR = 220 AND PDNXTR = 240 THEN 'Open: Pending First Approval'
-                    WHEN PDLTTR = 240 AND PDNXTR = 240 THEN 'Open: Approval Route'
-                    WHEN PDLTTR = 240 AND PDNXTR = 280 THEN 'Open: Fully Approved'
-                    WHEN PDLTTR = 280 AND PDNXTR = 400 THEN 'Open: Order Printed'
-                    WHEN PDLTTR = 380 AND PDNXTR = 400 THEN 'Open: Printed OK Type'
-                    WHEN PDLTTR = 400 AND PDNXTR = 400 THEN 'Open: Partially Received Order'
-                    WHEN PDLTTR = 999 AND PDNXTR = 400 THEN 'Reopened: Reversed Order'
-                    WHEN PDLTTR = 980 AND PDNXTR = 999 THEN 'Order Canceled'
-                    WHEN PDLTTR = 400 AND PDNXTR = 999 THEN 'Order Fully Received'
+                    WHEN PDLTTR = 220 AND PDNXTR = 240 THEN '(Pending first approval) — The order is open'
+                    WHEN PDLTTR = 220 AND PDNXTR = 280 THEN '(Pending approval) – The order is open'
+                    WHEN PDLTTR = 230 AND PDNXTR = 400 THEN '(Pending approval) – The order is open'
+                    WHEN PDLTTR = 230 AND PDNXTR = 999 THEN '(PO received) – The order has been received'
+                    WHEN PDLTTR = 240 AND PDNXTR = 240 THEN '(In approval route) - The order is open'
+                    WHEN PDLTTR = 240 AND PDNXTR = 280 THEN '(Fully approved) — The order is open'
+                    WHEN PDLTTR = 240 AND PDNXTR = 220 THEN '(Rejected Order)'
+                    WHEN PDLTTR = 280 AND PDNXTR = 400 THEN '(Order printed) — The order remains open'
+                    WHEN PDLTTR = 280 AND PDNXTR = 380 THEN '(PO approved) – The order remains open'
+                    WHEN PDLTTR = 280 AND PDNXTR = 999 THEN '(Order Received) – The order remains open'
+                    WHEN PDLTTR = 380 AND PDNXTR = 400 THEN '(Order printed OK type) — The order is open'
+                    WHEN PDLTTR = 380 AND PDNXTR = 999 THEN '(Order Received) – The order remains open'
+                    WHEN PDLTTR = 400 AND PDNXTR = 400 THEN '(Partially received order) — The order remains open'
+                    WHEN PDLTTR = 999 AND PDNXTR = 400 THEN '(Reversed order) — The order remains open'
+                    WHEN PDLTTR = 980 AND PDNXTR = 999 THEN '(Order cancelled) – The order is closed'
+                    WHEN PDLTTR = 400 AND PDNXTR = 999 THEN '(Order fully received) – The order is closed'
+                    WHEN PDLTTR = 999 AND PDNXTR = 230 THEN '(Reversed order) — The order remains open'
+                    WHEN PDLTTR = 999 AND PDNXTR = 280 THEN '(Reversed order) — The order remains open'
+                    WHEN PDLTTR = 999 AND PDNXTR = 380 THEN '(Reversed order) — The order remains open'
+                    WHEN PDLTTR = 999 AND PDNXTR = 980 THEN '(Reversed order) — The order remains open'
+                    WHEN PDLTTR = 999 AND PDNXTR = 400 THEN '(Reversed order) — The order remains open'
                     ELSE 'Unknown Status'
                 END AS "Invoice Status"
+
             FROM world_production.world.F4311
             WHERE PDDOCO LIKE %s;
         """
