@@ -27,25 +27,32 @@ class InvoiceHandler:
                         text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Still In Process."
             
             group_cols = [col for col in result.columns if col not in ['Open Amount', 'Gross Amount', 'Payment Date']]
-            return result.groupby(group_cols, as_index=False).agg({
+            return result.groupby(group_cols, as_index=False, dropna=False).agg({
                 'Open Amount': 'sum',
                 'Gross Amount': 'sum'
             }).sort_values(by="Invoice Due Date", ascending=False, ignore_index=True), text
         else:
-            query, params = self.query_builder.invoice_f4311_query(po_number)
-            result_po = self.sf_conn.execute_query(query, params)
-            if result_po:
-                # Initialize an empty set to track seen tuples
-                seen = set()
-                unique_result_po = [item for item in result_po if not (item in seen or seen.add(item))]
-                if len(unique_result_po) > 1:
-                    df = pd.DataFrame(
-                        unique_result_po,
-                        columns=['Company', 'PO Type', 'PO Number','Invoice Status']
-                    )
-                    return df, ''
+            if po_number:
+                query, params = self.query_builder.invoice_f4311_query(po_number)
+                result_po = self.sf_conn.execute_query(query, params)
+                if result_po:
+                    # Initialize an empty set to track seen tuples
+                    seen = set()
+                    unique_result_po = [item for item in result_po if not (item in seen or seen.add(item))]
+                    if len(unique_result_po) > 1:
+                        df = pd.DataFrame(
+                            unique_result_po,
+                            columns=['Company', 'PO Type', 'PO Number','Invoice Status']
+                        )
+                        return df, ''
+                    else:
+                        company, order_type, _ , status= unique_result_po[0]
+                        return pd.DataFrame(), f"PO Number: {po_number} from Company: {company} with Order Type: {order_type} has status: {status}."
                 else:
-                    company, order_type, _ , status= unique_result_po[0]
-                    return pd.DataFrame(), f"PO Number: {po_number} from Company: {company} with Order Type: {order_type} has status: {status}."
+                    return pd.DataFrame(), f"PO Number: {po_number} is not found."
+            elif invoice_numbers and (not supplier_code):
+                return pd.DataFrame(), f"There is no record with this invoice: {invoice_numbers}."
+            elif invoice_numbers and supplier_code:
+                return pd.DataFrame(), f"There is no record with this invoice: {invoice_numbers} and supplier code: {supplier_code}"
             else:
-                return pd.DataFrame(), f"PO Number: {po_number} is not found."
+                return pd.DataFrame(), f"There is no record with the code is provided."
