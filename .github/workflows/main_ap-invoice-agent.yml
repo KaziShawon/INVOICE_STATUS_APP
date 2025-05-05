@@ -50,7 +50,7 @@ jobs:
             zip -r $DEPLOYMENT_FILE ./** -x '**.lock' '**.toml' '**.gitignore' '**__pycache__'
             
             # Save the deployment file name for later use
-            echo "DEPLOYMENT_FILE=$DEPLOYMENT_FILE" >> $GITHUB_ENV
+            echo "DEPLOYMENT_FILE=$DEPLOYMENT_FILE" >> $GITHUB_OUTPUT
 
       - name: Upload artifact for deployment jobs
         uses: actions/upload-artifact@v4
@@ -77,7 +77,7 @@ jobs:
           name: python-app
 
       - name: Unzip artifact for deployment
-        run: unzip deployment-package-${{ needs.build.outputs.filename }}.zip
+        run: unzip ${{ needs.build.outputs.filename }}.zip
 
       
       - name: 'Deploy to Azure Web App'
