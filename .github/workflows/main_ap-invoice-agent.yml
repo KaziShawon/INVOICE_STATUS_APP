@@ -74,7 +74,7 @@ jobs:
       - name: Download artifact from build job
         uses: actions/download-artifact@v4
         with:
-          name: python-app
+          name: ${{ needs.build.outputs.filename }}
 
       - name: Unzip artifact for deployment
         run: unzip ${{ needs.build.outputs.filename }}
