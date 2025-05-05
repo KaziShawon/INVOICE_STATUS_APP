@@ -5,7 +5,9 @@
 name: ap-invoice-agent
 
 on:
-  push:
+  pull_request:
+    types:
+      - closed
     branches:
       - main
     paths:
