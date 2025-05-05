@@ -77,8 +77,7 @@ jobs:
           name: python-app
 
       - name: Unzip artifact for deployment
-        run: unzip ${{ needs.build.outputs.filename }}.zip
-
+        run: unzip ${{ needs.build.outputs.filename }}
       
       - name: 'Deploy to Azure Web App'
         uses: azure/webapps-deploy@v3
