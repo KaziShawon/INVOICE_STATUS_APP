@@ -7,6 +7,16 @@ from database import QueryBuilder
 from handlers import InvoiceHandler
 from handlers import SupplierHandler
 
+# Function for password verification
+def verify_password(input_password):
+    # Define a hardcoded password (for demonstration purposes)
+    correct_password = st.secrets["password"]
+    
+    if input_password == correct_password:
+        return True
+    else:
+        return False
+
 @st.cache_resource
 def get_snowflake_connection():
     # Initialize your SF_Connection with appropriate parameters
@@ -20,7 +30,24 @@ def get_snowflake_connection():
     return sf_conn
 
 if __name__ == "__main__":
+    # Place the password verification at the start of your script
+    if 'authenticated' not in st.session_state:
+        st.session_state['authenticated'] = False
+
+    if not st.session_state['authenticated']:
+        # Request password input
+        st.subheader("Password Authentication")
+        password_input = st.text_input("Enter your password", type="password")
+        
+        if st.button("Authenticate"):
+            if verify_password(password_input):
+                st.session_state['authenticated'] = True
+                st.success("Authentication successful!")
+            else:
+                st.error("Incorrect password, please try again.")
+
     # Initialize session state variables for input fields and dynamic multi-invoice list.
+
     for key in [
         "invoice_number", "supplier_code", "po_number", "supplier_name", 
         "supp_po_number", "search_type", "invoice_search_type", "multi_invoices"
@@ -104,9 +131,8 @@ if __name__ == "__main__":
     else:
         st.write("Please select a search type above to display the corresponding input fields.")
 
-
     # Action to check invoice status.
-    if st.session_state.search_type in ['code', 'name']:
+    if st.session_state.search_type in ['code', 'name'] and st.session_state['authenticated']:
         if st.button("Check Invoice Status"):
             # Initialize Snowflake connection and other necessary components
             sf_conn = get_snowflake_connection()
@@ -171,6 +197,8 @@ if __name__ == "__main__":
                         st.dataframe(st.session_state.result_df)
                     else:
                         st.write(json.dumps(status))
+    else:
+        st.warning("Sorry, You are not authenticated yet.")
 
     # Optional filtering section (only for results from code-based search).
     if (st.session_state.search_type == 'code' and 
