@@ -1,4 +1,4 @@
 openpyxl
 streamlit
 snowflake-snowpark-python
-snowflake-connector-python["pandas"]
+snowflake-connector-python[pandas]
