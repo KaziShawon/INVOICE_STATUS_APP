@@ -208,6 +208,10 @@ if __name__ == "__main__":
                         st.dataframe(st.session_state.result_df)
                     else:
                         st.write(json.dumps(status))
+            if sys.platform == 'linux':  # Windows or macOS
+                # Close Snowflake Connection And Clear the Cache
+                sf_conn.close_connection()
+                st.cache_resource.clear()
     else:
         st.warning("Sorry, You are not authenticated yet.")
 
