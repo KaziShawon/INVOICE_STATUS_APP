@@ -20,11 +20,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: read #This is required for actions/checkout
+      contents: write
+      actions: write
+      attestations: write
     
     outputs:
         # Getting the runner value from below steps
-        filename: ${{ steps.zip_artifact.outputs.DEPLOYMENT_FILE }}
+        artifact_name: ${{ steps.zip_artifact.outputs.DEPLOYMENT_FILE }}
         
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +43,43 @@ jobs:
       
       - name: Install dependencies
         run: pip install -r requirements.txt
+        
+      - name: Zip artifact for deployment
+        id: zip_artifact
+        run: |
+            # Generate a unique file name using GITHUB_RUN_ID
+            DEPLOYMENT_FILE="deployment-package-${GITHUB_RUN_ID}.zip"
+            
+            # Create a zip package with exclusion patterns
+            zip -r $DEPLOYMENT_FILE ./** -x '**.lock' '**.toml' '**.gitignore' '**__pycache__'
+            
+            # Save the deployment file name for later use
+            echo "DEPLOYMENT_FILE=$DEPLOYMENT_FILE" >> $GITHUB_OUTPUT
+
+      - name: Upload artifact for deployment jobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-app
+          retention-days: 5
+          path: |
+            ${{ steps.zip_artifact.outputs.DEPLOYMENT_FILE }}
+            !venv/
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    environment:
+      name: 'Production'
+      url: ${{ steps.deploy-to-webapp.outputs.webapp-url }}
+    
+    steps:
+      - name: Download artifact from build job
+        uses: actions/download-artifact@v4
+        with:
+          name: python-app
+
+      - name: Unzip artifact for deployment
+        run: unzip ${{ needs.build.outputs.artifact_name }}
       
       - name: 'Deploy to Azure Web App'
         uses: azure/webapps-deploy@v2
@@ -48,4 +87,4 @@ jobs:
         with:
           app-name: 'ap-invoice-agent'
           slot-name: 'Production'
-          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_9B316C542D654B9388C48419A7D566C2 }}
+          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE }}
