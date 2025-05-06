@@ -81,10 +81,11 @@ jobs:
           unzip ${{ needs.build.outputs.artifact_name }}
           
       - name: List the dirs
-        run: |
-          ls -al
-          rm -rf **/*.zip 2>/dev/null 
-          ls -al
+        run: ls -al
+      - name: Remove zip file
+        run: rm -rf **/*.zip
+      - name: List the dirs again
+        run: ls -al
       
       # - name: 'Deploy to Azure Web App'
       #   uses: azure/webapps-deploy@v2
