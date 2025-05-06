@@ -11,7 +11,10 @@ from handlers import SupplierHandler
 # Function for password verification
 def verify_password(input_password):
     # Define a hardcoded password (for demonstration purposes)
-    correct_password = st.secrets["password"]
+    if sys.platform == 'win32' or sys.platform == 'darwin':  # Windows or macOS
+        correct_password = st.secrets["password"]
+    else:
+        correct_password = os.getenv("password")
     
     if input_password == correct_password:
         return True
