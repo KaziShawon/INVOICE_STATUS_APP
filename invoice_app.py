@@ -1,4 +1,5 @@
 import os
+import sys
 import json
 import pandas as pd
 import streamlit as st
@@ -20,13 +21,20 @@ def verify_password(input_password):
 @st.cache_resource
 def get_snowflake_connection():
     # Initialize your SF_Connection with appropriate parameters
-    sf_conn = SF_Connection(
-        database=st.secrets["db"],
-        schema=st.secrets["db_schema"],
-        warehouse=st.secrets["db_warehouse"],
-        role=st.secrets["db_role"]
-    )
-
+    if sys.platform == 'win32' or sys.platform == 'darwin':  # Windows or macOS
+        sf_conn = SF_Connection(
+            database=st.secrets["db"],
+            schema=st.secrets["db_schema"],
+            warehouse=st.secrets["db_warehouse"],
+            role=st.secrets["db_role"]
+        )
+    else:
+        sf_conn = SF_Connection(
+            database=os.getenv("db"),
+            schema=os.getenv("db_schema"),
+            warehouse=os.getenv("db_warehouse"),
+            role=os.getenv("db_role")
+        )
     return sf_conn
 
 if __name__ == "__main__":
