@@ -51,7 +51,7 @@ jobs:
             DEPLOYMENT_FILE="deployment-package-${GITHUB_RUN_ID}.zip"
             
             # Create a zip package with exclusion patterns
-            zip -r $DEPLOYMENT_FILE ./** -x '**.lock' '**.toml' '**.gitignore' '**__pycache__'
+            zip -r $DEPLOYMENT_FILE ./** -x '**.lock' '**.toml' '**.gitignore' '**__pycache__' '**.ipynb'
             
             # Save the deployment file name for later use
             echo "DEPLOYMENT_FILE=$DEPLOYMENT_FILE" >> $GITHUB_OUTPUT
