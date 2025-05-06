@@ -36,13 +36,12 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Create and start virtual environment
+      - name: Create, start virtual environment and Install dependencies
         run: |
-          python -m venv venv
-          source venv/bin/activate
-      
-      - name: Install dependencies
-        run: pip install -r requirements.txt
+          python -m venv --copies antenv
+          source antenv/bin/activate
+          pip install setuptools
+          pip install -r requirements.txt
         
       - name: Zip artifact for deployment
         id: zip_artifact
@@ -63,7 +62,6 @@ jobs:
           retention-days: 5
           path: |
             ${{ steps.zip_artifact.outputs.DEPLOYMENT_FILE }}
-            !venv/
 
   deploy:
     runs-on: ubuntu-latest
@@ -79,12 +77,17 @@ jobs:
           name: python-app
 
       - name: Unzip artifact for deployment
-        run: unzip ${{ needs.build.outputs.artifact_name }}
+        run: |
+          unzip ${{ needs.build.outputs.artifact_name }}
+          rm -r **/*.zip
       
-      - name: 'Deploy to Azure Web App'
-        uses: azure/webapps-deploy@v2
-        id: deploy-to-webapp
-        with:
-          app-name: 'ap-invoice-agent'
-          slot-name: 'Production'
-          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE }}
+      - name: List the dirs
+        run: ls -al
+      
+      # - name: 'Deploy to Azure Web App'
+      #   uses: azure/webapps-deploy@v2
+      #   id: deploy-to-webapp
+      #   with:
+      #     app-name: 'ap-invoice-agent'
+      #     slot-name: 'Production'
+      #     publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE }}
