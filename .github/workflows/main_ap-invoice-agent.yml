@@ -83,7 +83,7 @@ jobs:
       - name: List the dirs
         run: ls -al
       - name: Remove zip file
-        run: rm -rf **/*.zip
+        run: rm -rf **.zip
       - name: List the dirs again
         run: ls -al
       
