@@ -79,7 +79,7 @@ jobs:
       - name: Unzip artifact for deployment
         run: |
           unzip ${{ needs.build.outputs.artifact_name }}
-          rm -r **/*.zip
+          rm -rf **/*.zip 2>/dev/null 
       
       - name: List the dirs
         run: ls -al
