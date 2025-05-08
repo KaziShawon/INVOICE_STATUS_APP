@@ -3,23 +3,10 @@ import sys
 import json
 import pandas as pd
 import streamlit as st
-from database import SF_Connection
 from database import QueryBuilder
+from database import SF_Connection
 from handlers import InvoiceHandler
 from handlers import SupplierHandler
-
-# Function for password verification
-def verify_password(input_password):
-    # Define a hardcoded password (for demonstration purposes)
-    if sys.platform == 'win32' or sys.platform == 'darwin':  # Windows or macOS
-        correct_password = st.secrets["password"]
-    else:
-        correct_password = os.getenv("password")
-    
-    if input_password == correct_password:
-        return True
-    else:
-        return False
 
 @st.cache_resource
 def get_snowflake_connection():
@@ -41,22 +28,6 @@ def get_snowflake_connection():
     return sf_conn
 
 if __name__ == "__main__":
-    # Place the password verification at the start of your script
-    if 'authenticated' not in st.session_state:
-        st.session_state['authenticated'] = False
-
-    if not st.session_state['authenticated']:
-        # Request password input
-        st.subheader("Password Authentication")
-        password_input = st.text_input("Enter your password", type="password")
-        
-        if st.button("Authenticate"):
-            if verify_password(password_input):
-                st.session_state['authenticated'] = True
-                st.success("Authentication successful!")
-            else:
-                st.error("Incorrect password, please try again.")
-
     # Initialize session state variables for input fields and dynamic multi-invoice list.
 
     for key in [
@@ -143,7 +114,7 @@ if __name__ == "__main__":
         st.write("Please select a search type above to display the corresponding input fields.")
 
     # Action to check invoice status.
-    if st.session_state.search_type in ['code', 'name'] and st.session_state['authenticated']:
+    if st.session_state.search_type in ['code', 'name']:
         if st.button("Check Invoice Status"):
             # Initialize Snowflake connection and other necessary components
             sf_conn = get_snowflake_connection()
@@ -212,8 +183,6 @@ if __name__ == "__main__":
                 # Close Snowflake Connection And Clear the Cache
                 sf_conn.close_connection()
                 st.cache_resource.clear()
-    else:
-        st.warning("Sorry, You are not authenticated yet.")
 
     # Optional filtering section (only for results from code-based search).
     if (st.session_state.search_type == 'code' and 
