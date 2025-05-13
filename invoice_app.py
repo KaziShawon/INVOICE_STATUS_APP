@@ -132,9 +132,9 @@ if __name__ == "__main__":
                     else:
                         with st.spinner("Processing Invoice Based Search...", show_time=True):
                             df, status = invoice_handler.get_invoice_status(
-                                st.session_state.invoice_number,
-                                st.session_state.supplier_code,
-                                st.session_state.po_number
+                                st.session_state.invoice_number.strip(),
+                                st.session_state.supplier_code.strip(),
+                                st.session_state.po_number.strip()
                             )
                             st.session_state.result_df = df
                         if not df.empty and len(status) != 0:
@@ -171,7 +171,7 @@ if __name__ == "__main__":
                     st.warning("Please enter a Supplier Name for the search.")
                 else:
                     with st.spinner("Processing Supplier Name Based Search...", show_time=True):
-                        status = supplier_handler.get_supplier_name_status(supplier_name, st.session_state.supp_po_number)
+                        status = supplier_handler.get_supplier_name_status(supplier_name, st.session_state.supp_po_number.strip())
                         st.session_state.result_df = status
                     if isinstance(status, str):
                         st.write(f"Status: {status}")
