@@ -17,19 +17,30 @@ It uses a modular design with dedicated handler classes, a query builder for dyn
 # Project Structure
 
 ```
-├── .github
-|    ├── workflows                  # Main script to run file tracking and validation
-|    ├── mod_SF_connection.py
-├── modules
-│   └── mod_SF_connection.py       # Module handling the Snowflake database connection and operations
-├── .env                           # Environment variables for configuration (e.g., file paths, Snowflake credentials)
-├── change_log
-│   └── data_log.xlsx              # Log file tracking file modifications and metadata
-|── Data
-|   ├── FileDBTrack                # Directory containning reference Sheet to track the database, filename and table name
-|   ├── Files                      # Directory containing the source Excel files
-|   └── Template-Files             # Directory containing the template Excel files used for validation
-├── poetry.lock                    # Poetry Lock file where library wheel information is stored.
-├── poetry.toml                    # Poetry library verison file to reproduce the environment.
-└── README.md                      # The code repository description
+├── .github/
+│   └── workflows/
+│       └── main_ap-invoice-agent.yml   # GitHub Actions workflow for CI/CD pipeline
+├── .streamlit/
+│   └── secrets.toml                    # Streamlit configuration file for storing secrets
+├── data/                               # Directory for storing raw and processed data files
+├── database/
+│   ├── __init__.py                     # Initializes the database module
+│   ├── mod_SF_connection.py            # Module handling Snowflake database connections
+│   ├── QueryBuilder.py                 # Utility for building and managing database queries
+│   └── sf_credentials.py               # Stores Snowflake credentials securely
+├── handlers/
+│   ├── __init__.py                     # Initializes the handlers module
+│   ├── SupplierHandler.py              # Manages supplier-related functionalities
+│   └── InvoiceHandler.py               # Handles invoice-related operations and logic
+├── notebooks/
+│   ├── .env                            # Environment variables for jupyter notebook configurations
+│   └── experiments.ipynb               # Jupyter notebook for experimental analyses
+├── utils/
+│   └── Logger.py                       # Custom logging utility for the application
+├── .gitignore                          # Specifies files and directories to be ignored by Git
+├── invoice_app.py                      # Main entry point for the Streamlit application
+├── poetry.lock                         # Locks the versions of dependencies for reproducibility
+├── pyproject.toml                      # Defines project metadata and dependencies for Poetry
+├── README.md                           # Project documentation and overview
+└── requirements.txt                    # Lists Python package dependencies
 ```
