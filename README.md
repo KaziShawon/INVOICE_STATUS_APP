@@ -3,6 +3,7 @@
 - [Project Structure](#project-structure)
 - [Installation](#installation)
 - [Usage](#usage)
+- [Technical Documentation](#Technical_Documentation)
 
 # Overview
 
@@ -85,3 +86,27 @@ When executed the application will be prompted to choose two options:
 2. **Supplier Name Based Search**: This option allows the user to search the status based on the gildan's supplier name.
 
 After filling up the input fields the user needs to click the `Check Invoice Status` button which will show the results as a table.
+
+# Technical Documentation
+
+## System Architecture
+
+![APInvoiceArc](./assets/AP_20Invoice_20Architecture.png)
+
+The AP Invoice Agent is implemented as a cloud‑native web application hosted in Azure App Service. Its end‑to‑end deployment, security, and monitoring are organized as follows:
+
+1. Continuous Integration & Deployment:
+    - Source is maintained in a Git repository.
+    - A GitHub Actions workflow automatically builds and deploys the AP Invoice App to Azure app service whenever new commits are pushed.
+2. Web Application Hosting & Networking
+    - The AP Invoice Agent Streamlit App runs on Azure App Service.
+    - A custom DNS name is managed via Azure App Service Domains, with authoritative records in Azure Cloud DNS.
+    - Client browsers resolve the application’s public endpoint through Cloud DNS and App Service Domains, then connect securely to the App Service.
+3. Authentication & Authorization
+    - All user access is protected by Azure Active Directory and the access restricted to a certain group.
+    - Incoming requests to the App Service are redirected to Azure AD for authentication (OAuth/OIDC), then returned as secure, bearer‑token‑protected calls to the application. Once verified, the application will be visible to the user.
+4. Data Integration
+    - The AP Invoice App interacts with an enterprise Snowflake data warehouse for invoice storage, lookup, and reporting.
+5. Secrets Management & Monitoring
+    - Any application secrets, connection strings, or certificates are stored in Azure Key Vault and retrieved at runtime using a managed identity.
+    - Application health, performance metrics, and request traces are collected by Azure Application Insights to provide real‑time observability and diagnostics.
