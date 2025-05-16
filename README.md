@@ -129,6 +129,59 @@ The AP Invoice Agent is implemented as a cloud‑native web application hosted i
 - `sf_credentials.py`: Loads Snowflake connection parameters (database, schema, warehouse, role) from environment variables or a `.env` file, exposing them via a getter method.
 - `invoice_app.py`: Implements the Streamlit web application:=, initializes the Snowflake connection, renders the UI for invoice or supplier searches, invokes the appropriate handlers, and displays results in the browser.
 
+### SQL Query Explanation
+
+- `invoice_f0411_query`: This query retrieves all relevant invoice and payment information for purchase orders and suppliers matching the given patterns over the past six months, enriching each row with human‑readable names and statuses. It begins by selecting core invoice fields—company code, invoice number, supplier code, open and gross amounts, due date, PO number—and then:
+
+    - **Supplier and Company Names**: Two LEFT JOINs to the address table (F0101) map the supplier code (RPAN8) and company code (RPCO) to their corresponding names (ABALPH), defaulting to “Unknown” if no match is found.
+    - **Payment Date**: A derived table (PD) combines payment header (F0413) and payment detail (F0414) rows to produce each payment’s processing date (RMDMTJ), which is then LEFT JOINed back to the invoice on document number, type, and suffix.
+    - **Invoice Status Mapping**: A CASE expression converts the raw status code (RPPST) into descriptive text—“Paid”, “Approved for payment”, “In payment process”, or “Unknown status”.
+    - **Filtering Logic**: The WHERE clause applies three filters:
+        - Purchase order (RPPO) and supplier code (RPAN8) must match the supplied wildcard patterns.
+        - An optional {invoice_clause} can further restrict by invoice number(s).
+        - Only invoices with due dates in the last six months (using DATEADD(MONTH, -6, CURRENT_DATE())) are returned.
+    - **Ordering**: Finally, results are ordered by invoice number and descending due date to show the most recently due invoices first.
+
+- `invoice_f4311_query`: This query extracts a filtered list of purchase‐order detail records and converts their internal status codes into human‐readable text. Specifically, it:
+
+- Selects the company code (`PDCO`), PO type (`PDDCTO`) and PO number (`PDDOCO`) directly from the JDE F4311 table, which holds purchase‐order line details.
+- Maps each combination of life‐cycle transition code (`PDLTTR`) and next‐transition code (`PDNXTR`) to a descriptive “Invoice Status” via a CASE expression, so that every numeric code pair becomes a clear status like “(Pending approval) – The order is open” or “(Order cancelled) – The order is closed”.
+- Filters the results to only those POs whose number matches the given pattern (`WHERE PDDOCO LIKE %s`).
+- Defaults to “Unknown Status” when a code pair isn’t explicitly listed.
+- Maps each life‑cycle code pair to human‑readable text via CASE:
+    - (Pending first approval) – The order is open
+        - `PDLTTR = 220 AND PDNXTR = 240`
+    - (Pending approval) – The order is open
+        - `PDLTTR = 220 AND PDNXTR = 280`
+        - `PDLTTR = 230 AND PDNXTR = 400`
+    - (In approval route) – The order is open
+        - `PDLTTR = 240 AND PDNXTR = 240`
+    - (Fully approved) – The order is open
+        - `PDLTTR = 240 AND PDNXTR = 280`
+    - (Rejected Order)
+        - `PDLTTR = 240 AND PDNXTR = 220`
+    - (PO received) – The order has been received
+        - `PDLTTR = 230 AND PDNXTR = 999`
+    - (Order printed) – The order remains open
+        - `PDLTTR = 280 AND PDNXTR = 400`
+    - (PO approved) – The order remains open
+        - PDLTTR = 280 AND PDNXTR = 380
+    - (Order Received) – The order remains open
+        - `PDLTTR = 280 AND PDNXTR = 999`
+        - `PDLTTR = 380 AND PDNXTR = 999`
+    - (Order printed OK type) – The order is open
+        - `PDLTTR = 380 AND PDNXTR = 400`
+    - (Partially received order) – The order remains open
+        - `PDLTTR = 400 AND PDNXTR = 400`
+    - (Order fully received) – The order is closed
+        - `PDLTTR = 400 AND PDNXTR = 999`
+    - (Reversed order) – The order remains open
+        - any of
+            - `PDLTTR = 999 AND PDNXTR IN (230,280,380,400,980)`
+            - `PDLTTR = 999 AND PDNXTR = 400`
+    - (Order cancelled) – The order is closed
+            - `PDLTTR = 980 AND PDNXTR = 999`
+
 ## Cloud Architecture Overview:
 
 The AP Invoice Agent is a Streamlit-based web application deployed on Azure App Service, leveraging a suite of integrated Azure services to ensure secure, reliable, and scalable operation.
