@@ -79,11 +79,17 @@ Run the `invoice_app.py` script to start the streamlit application locally.
 poetry run streamlit run invoice_app.py
 ```
 
+`or`
+
+Clic this link: <a href="https://apinvoiceagent.gildan.com/" target="_blank">AP Invoice Agent</a> `You need to have access.`
+
 When executed the application will be prompted to choose two options:
 1. **Code Based Search**: This will allow the user search the status of invoice based on invoice number, purchase order number and supplier code. These options are available as a input field. Code based search is divided into two options:
-    - Single Invoice Status: This option allow the user to provide input for single invoice number.
-    - Multi Invoice Status: This option allow the user to provide input for multiple invoice numbers with comma seperated input.
-2. **Supplier Name Based Search**: This option allows the user to search the status based on the gildan's supplier name.
+    - Single Invoice Status: This option allow the user to provide input for single invoice number. Ex. `000-001-01-00006206`
+    - Multi Invoice Status: This option allow the user to provide input for multiple invoice numbers with comma seperated input. Ex. `1025, 1025A, 1082, 1694`
+2. **Supplier Name Based Search**: This option allows the user to search the status based on the gildan's supplier name. Ex. `gildan de sula` or `g.a.b`
+
+The code or name can be used with partiality. For example, For this invoice number `000-001-01-00006206` we can also give input like `00006206`. It will get the all the invoices status that includes this partial number for the last six months as a table.
 
 After filling up the input fields the user needs to click the `Check Invoice Status` button which will show the results as a table.
 
@@ -91,7 +97,7 @@ After filling up the input fields the user needs to click the `Check Invoice Sta
 
 ## System Architecture
 
-![APInvoiceArc](./assets/AP_20Invoice_20Architecture.png)
+![APInvoiceArc](/assets/AP_20Invoice_20Architecture.png)
 
 The AP Invoice Agent is implemented as a cloud‑native web application hosted in Azure App Service. Its end‑to‑end deployment, security, and monitoring are organized as follows:
 
@@ -114,11 +120,52 @@ The AP Invoice Agent is implemented as a cloud‑native web application hosted i
 ## Modules and Their Role
 
 - `InvoiceHandler.py`: Encapsulates logic to fetch invoice data from Snowflake, aggregate open and gross amounts, and determine payment status (fully paid, partially paid, or in process). Falls back to PO status lookup when invoice records are missing.
-- `SupplierHandler.py`: Retrieves and sorts invoice records for a given supplier (and optional PO), returning a DataFrame of recent invoices or an error message if none are found.
+- `SupplierHandler.py`: Retrieves and sorts invoice records for a given a supplier name (and optional PO), returning a DataFrame of recent invoices or an error message if none are found.
 - `mod_SF_connection.py`: Defines two classes—`SF_Connection` for the Snowflake Connector and `Snowpark_Session` for the Snowpark API—handling authentication (browser or credentials), query execution, DataFrame import/export, and session management.
 - `QueryBuilder.py`: Provides static methods to assemble parameterized SQL queries for:
     - Invoice lookups within a six‑month window (`invoice_f0411_query`),
     - PO status checks (`invoice_f4311_query`),
     - Supplier invoice histories across environments (`invoice_supplier_query`).
-- `sf_credentials.py`: Loads Snowflake connection parameters (database, schema, warehouse, role) from environment variables or a `.env` file, exposing them via a simple getter method.
-- `invoice_app.py`: Implements the Streamlit web application: initializes the Snowflake connection, renders the UI for invoice or supplier searches, invokes the appropriate handlers, and displays results in the browser.
+- `sf_credentials.py`: Loads Snowflake connection parameters (database, schema, warehouse, role) from environment variables or a `.env` file, exposing them via a getter method.
+- `invoice_app.py`: Implements the Streamlit web application:=, initializes the Snowflake connection, renders the UI for invoice or supplier searches, invokes the appropriate handlers, and displays results in the browser.
+
+## Cloud Architecture Overview:
+
+The AP Invoice Agent is a Streamlit-based web application deployed on Azure App Service, leveraging a suite of integrated Azure services to ensure secure, reliable, and scalable operation.
+
+### Web Application Hosting
+- Platform: The application is built with Streamlit and hosted on Azure App Service, providing automated scaling, built‑in load balancing, and seamless CI/CD integration.
+- Endpoint: It is publicly accessible via the custom URL: <a href="https://apinvoiceagent.gildan.com/" target="_blank">AP Invoice Agent</a>
+
+### Identity and Access Management
+- Azure Active Directory (AAD): Access is restricted to authorized Gildan employees. User identities are managed through AAD, which handles authentication and role-based access control (RBAC). Upon sign‑in, AAD validates the user’s corporate email address and issues tokens that the application uses to grant or deny access.
+
+### Custom Domain and DNS
+- Azure DNS: A private DNS zone is configured to map a branded domain (apinvoiceagent.gildan.com) to the Azure App Service endpoint. This enables a custom, user‑friendly URL instead of the default *.azurewebsites.net address. DNS records (A/AAAA and CNAME) are managed within Azure DNS for high availability and low-latency resolution.
+
+### Secret Management
+- Azure Key Vault: All sensitive data—such as database connection strings, API keys, and certificates—are stored in Key Vault. Managed identities for Azure resources grant the app secure, password‑less access to secrets, minimizing the risk of credential leakage.
+
+### Monitoring and Diagnostics
+- Application Insights: Integrated with the App Service, Application Insights provides real‑time telemetry on application performance, user behavior analytics, and automated anomaly detection. Error rates, response times, and custom traces are captured to facilitate rapid troubleshooting and continuous improvement.
+
+## Continous Deployment
+
+This GitHub Actions workflow automates packaging, testing, and deploying a Python-based invoice agent (`ap-invoice-agent`) to Azure App Service whenever code in the `main` branch is updated via a pull request or manually triggered. It is composed of two jobs—build and deploy—that run on Ubuntu runners, leverage secure permissions, manage artifacts across jobs, and use the official Azure Web Apps Deploy action to push a ZIP package built in the build job to the Production slot of the `ap-invoice-agent` App Service.
+
+### Workflow Triggers
+
+- Pull Request Closure on `main`: The workflow listens for `pull_request` events limited to the `closed` type on the `main` branch and only when Python code (`**.py`), YAML configs (`**.yml`), or the `requirements.txt` file change.
+- Manual Dispatch A `workflow_dispatch` trigger allows ad‑hoc runs from the Actions tab without any code change.
+
+#### Build Job
+1. **Checkout Source**: Uses `actions/checkout@v4` to pull the repository into the runner workspace.
+2. **Python Setup**: Installs Python 3.11 via `actions/setup-python@v5`, ensuring consistency across runners.
+3. **Virtual Environment & Dependencies**: Creates an isolated `antenv` venv, activates it, and installs dependencies from `requirements.txt` using `pip install`
+4. **Artifact Packaging**: Zips the entire workspace into a uniquely named file (`deployment-package-${GITHUB_RUN_ID}.zip`), excluding lock files, TOML, Git metadata, bytecode caches, and notebooks (`.ipynb`).
+5. **Upload Artifact**: Persists the ZIP package for downstream jobs using `actions/upload-artifact@v4`, retaining it for 5 days.
+
+#### Deploy Job
+1. **Artifact Retrieval**: Downloads the packaged artifact from the build job via `actions/download-artifact@v4`.
+2. **Unzip & Clean-Up**: Extracts the ZIP contents and removes any leftover `.zip` files to prepare the workspace for deployment.
+3. **Azure Deployment**: Leverages `azure/webapps-deploy@v2` (the official Azure Web Apps Deploy action) to push the unpacked package to the `ap-invoice-agent` App Service under the Production slot, authenticated via a publish profile stored in GitHub Secrets (`AZUREAPPSERVICE_PUBLISHPROFILE`)
