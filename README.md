@@ -110,3 +110,15 @@ The AP Invoice Agent is implemented as a cloud‑native web application hosted i
 5. Secrets Management & Monitoring
     - Any application secrets, connection strings, or certificates are stored in Azure Key Vault and retrieved at runtime using a managed identity.
     - Application health, performance metrics, and request traces are collected by Azure Application Insights to provide real‑time observability and diagnostics.
+
+## Modules and Their Role
+
+- `InvoiceHandler.py`: Encapsulates logic to fetch invoice data from Snowflake, aggregate open and gross amounts, and determine payment status (fully paid, partially paid, or in process). Falls back to PO status lookup when invoice records are missing.
+- `SupplierHandler.py`: Retrieves and sorts invoice records for a given supplier (and optional PO), returning a DataFrame of recent invoices or an error message if none are found.
+- `mod_SF_connection.py`: Defines two classes—`SF_Connection` for the Snowflake Connector and `Snowpark_Session` for the Snowpark API—handling authentication (browser or credentials), query execution, DataFrame import/export, and session management.
+- `QueryBuilder.py`: Provides static methods to assemble parameterized SQL queries for:
+    - Invoice lookups within a six‑month window (`invoice_f0411_query`),
+    - PO status checks (`invoice_f4311_query`),
+    - Supplier invoice histories across environments (`invoice_supplier_query`).
+- `sf_credentials.py`: Loads Snowflake connection parameters (database, schema, warehouse, role) from environment variables or a `.env` file, exposing them via a simple getter method.
+- `invoice_app.py`: Implements the Streamlit web application: initializes the Snowflake connection, renders the UI for invoice or supplier searches, invokes the appropriate handlers, and displays results in the browser.
