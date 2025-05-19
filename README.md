@@ -97,7 +97,7 @@ After filling up the input fields the user needs to click the `Check Invoice Sta
 
 ## System Architecture
 
-![APInvoiceArc](/assets/AP_20Invoice_20Architecture.png)
+![APInvoiceArc](https://github.com/GildanActivewearInc/AP_Invoice_Agent/blob/main/assets/AP_Invoice_Architecture_v2.png)
 
 The AP Invoice Agent is implemented as a cloud‑native web application hosted in Azure App Service. Its end‑to‑end deployment, security, and monitoring are organized as follows:
 
