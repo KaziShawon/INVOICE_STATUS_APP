@@ -32,7 +32,6 @@ if __name__ == "__main__":
 
     st.set_page_config(
         page_title="AP Invoice Agent",
-        page_icon=":atom_symbol:",
         initial_sidebar_state="auto"
     )
 
