@@ -30,6 +30,12 @@ def get_snowflake_connection():
 if __name__ == "__main__":
     # Initialize session state variables for input fields and dynamic multi-invoice list.
 
+    st.set_page_config(
+        page_title="AP Invoice Agent",
+        page_icon=":atom_symbol:",
+        initial_sidebar_state="auto"
+    )
+
     for key in [
         "invoice_number", "supplier_code", "po_number", "supplier_name", 
         "supp_po_number", "search_type", "invoice_search_type", "multi_invoices"
