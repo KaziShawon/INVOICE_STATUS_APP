@@ -1,4 +1,47 @@
 import pandas as pd
+from typing import Any
+from dataclasses import dataclass
+
+# Immutable class to hold constant invoice statuses
+@dataclass(frozen=True)
+class InvoiceStatus:
+    FULLY_PAID: str = 'paid'
+    PARTIALLY_PAID_KEYWORD: str = 'paid'  # used for fuzzy matching paid status
+
+# Helper class to generate human-readable payment status messages
+class StatusTextGenerator:
+    @staticmethod
+    def for_invoices(
+        unique_numbers: list[str],
+        statuses: list[str]
+    ) -> str:
+        # Handle multiple invoices
+        if len(unique_numbers) > 1:
+            return "Final Payment Status Cannot be Provided to Multiple Invoices."
+
+        invoice = unique_numbers[0]
+        status_set = set(statuses)
+
+        # Mixed statuses: could be partially paid or still in process
+        if len(status_set) > 1:
+            if any(InvoiceStatus.PARTIALLY_PAID_KEYWORD in s.lower() for s in statuses):
+                return f"Payment Status for Invoice: {invoice} is: Partially Paid."
+            return f"Payment Status for Invoice: {invoice} is: Still In Process."
+
+        # Single consistent status: either fully paid or still in process
+        current_status = next(iter(status_set)).lower()
+        if current_status == InvoiceStatus.FULLY_PAID:
+            return f"Payment Status for Invoice: {invoice} is: Fully Paid."
+        return f"Payment Status for Invoice: {invoice} is: Still In Process."
+
+    @staticmethod
+    def for_po(
+        po_record: tuple[str, str, str, str],
+        po_number: str
+    ) -> str:
+        # Return status message for a single PO record
+        company, order_type, _, status = po_record
+        return f"PO Number: {po_number} from Company: {company} with Order Type: {order_type} has status: {status}."
 
 class InvoiceHandler:
     def __init__(self, sf_conn, query_builder):
