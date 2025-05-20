@@ -48,54 +48,88 @@ class InvoiceHandler:
         self.sf_conn = sf_conn
         self.query_builder = query_builder
 
-    def get_invoice_status(self, invoice_numbers=None, supplier_code=None, po_number=None):
+    def get_invoice_status(
+        self,
+        invoice_numbers: list[str] | None = None,
+        supplier_code: str | None = None,
+        po_number: str | None = None
+    ) -> tuple[pd.DataFrame, str]:
+        # Attempt to fetch invoice data from F0411
+        df = self._fetch_f0411(invoice_numbers, supplier_code, po_number)
+        if not df.empty:
+            return self._process_invoice_df(df)
+
+        # If invoice data is not available, attempt PO lookup
+        if po_number:
+            return self._handle_po_lookup(po_number)
+
+        # Return appropriate message if no records found
+        return pd.DataFrame(), self._no_record_message(invoice_numbers, supplier_code)
+    
+    def _fetch_f0411(
+        self,
+        invoice_numbers: list[str] | None,
+        supplier_code: str | None,
+        po_number: str | None
+    ) -> pd.DataFrame:
+        # Build and run the F0411 query
         query, params = self.query_builder.invoice_f0411_query(invoice_numbers, supplier_code, po_number)
-        result = self.sf_conn.import_df_from_SF_query(query, params)
-        
-        if result.shape[0] > 0:
-            cols = result.columns.tolist()
-            if result['Invoice Number'].nunique() > 1:
-                text = "Final Payment Status Cannot be Provided to Multiple Invoices."
-            else:
-                if result['Invoice Status'].nunique() > 1:
-                    if result['Invoice Status'].str.contains('Paid', case=False, na=False).any():
-                        text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Partially Paid."
-                    else:
-                        text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Still In Process."
-                else:
-                    pay = result['Invoice Status'].unique()[0]
-                    if pay.lower() == 'paid':
-                        text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Fully Paid."
-                    else:
-                        text = f"Payment Status for Invoice: {result['Invoice Number'].unique()[0]} is: Still In Process."
-            
-            group_cols = [col for col in result.columns if col not in ['Open Amount', 'Gross Amount', 'Payment Date']]
-            return result.groupby(group_cols, as_index=False, dropna=False).agg({
-                'Open Amount': 'sum',
-                'Gross Amount': 'sum'
-            }).sort_values(by="Invoice Due Date", ascending=False, ignore_index=True), text
-        else:
-            if po_number:
-                query, params = self.query_builder.invoice_f4311_query(po_number)
-                result_po = self.sf_conn.execute_query(query, params)
-                if result_po:
-                    # Initialize an empty set to track seen tuples
-                    seen = set()
-                    unique_result_po = [item for item in result_po if not (item in seen or seen.add(item))]
-                    if len(unique_result_po) > 1:
-                        df = pd.DataFrame(
-                            unique_result_po,
-                            columns=['Company', 'PO Type', 'PO Number','Invoice Status']
-                        )
-                        return df, ''
-                    else:
-                        company, order_type, _ , status= unique_result_po[0]
-                        return pd.DataFrame(), f"PO Number: {po_number} from Company: {company} with Order Type: {order_type} has status: {status}."
-                else:
-                    return pd.DataFrame(), f"PO Number: {po_number} is not found."
-            elif invoice_numbers and (not supplier_code):
-                return pd.DataFrame(), f"There is no record with this invoice: {invoice_numbers}."
-            elif invoice_numbers and supplier_code:
-                return pd.DataFrame(), f"There is no record with this invoice: {invoice_numbers} and supplier code: {supplier_code}"
-            else:
-                return pd.DataFrame(), f"There is no record with the code is provided."
+        return self.sf_conn.import_df_from_SF_query(query, params)
+
+    def _process_invoice_df(
+        self,
+        df: pd.DataFrame
+    ) -> tuple[pd.DataFrame, str]:
+        # Extract unique invoice numbers and statuses
+        nums = df['Invoice Number'].unique().tolist()
+        statuses = df['Invoice Status'].tolist()
+        message = StatusTextGenerator.for_invoices(nums, statuses)
+
+        # Group and summarize invoice data (summing open/gross amounts)
+        group_cols = [col for col in df.columns if col not in {'Open Amount', 'Gross Amount', 'Payment Date'}]
+        summary = (
+            df.groupby(group_cols, as_index=False, dropna=False)
+              .agg({'Open Amount': 'sum', 'Gross Amount': 'sum'})
+              .sort_values('Invoice Due Date', ascending=False, ignore_index=True)
+        )
+        return summary, message
+
+    def _handle_po_lookup(
+        self,
+        po_number: str
+    ) -> tuple[pd.DataFrame, str]:
+        # Run PO-level query when invoice is not found
+        query, params = self.query_builder.invoice_f4311_query(po_number)
+        records = self.sf_conn.execute_query(query, params) or []
+
+        # Remove duplicates while maintaining order
+        unique_records = list(dict.fromkeys(records))
+
+        # Handle no records found
+        if not unique_records:
+            return pd.DataFrame(), f"PO Number: {po_number} is not found."
+
+        # Multiple records: return as DataFrame with empty message
+        if len(unique_records) > 1:
+            return (
+                pd.DataFrame(
+                    unique_records,
+                    columns=['Company', 'PO Type', 'PO Number', 'Invoice Status']
+                ),
+                ''
+            )
+
+        # Single record: generate message for that PO
+        return pd.DataFrame(), StatusTextGenerator.for_po(unique_records[0], po_number)
+
+    def _no_record_message(
+        self,
+        invoice_numbers: list[str] | None,
+        supplier_code: str | None
+    ) -> str:
+        # Tailored message depending on which inputs were provided
+        if invoice_numbers and not supplier_code:
+            return f"There is no record with this invoice: {invoice_numbers}."
+        if invoice_numbers and supplier_code:
+            return f"There is no record with this invoice: {invoice_numbers} and supplier code: {supplier_code}."
+        return "No valid invoice or PO criteria provided."
