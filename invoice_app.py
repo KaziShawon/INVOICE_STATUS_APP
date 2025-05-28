@@ -29,14 +29,28 @@ def get_snowflake_connection():
 
 if __name__ == "__main__":
     # Initialize session state variables for input fields and dynamic multi-invoice list.
-
     st.set_page_config(
         page_title="AP Invoice Agent",
         initial_sidebar_state="auto"
     )
 
+    st.markdown(
+        """
+        <style>
+        /* Adjust the width and height of text input */
+        div[data-testid="text"] input {
+            width: 600px !important;
+            height: 50px !important;
+            font-size: 18px !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True
+    )
+
+
     for key in [
-        "invoice_number", "supplier_code", "po_number", "supplier_name", 
+        "invoice_number", "supplier_code", "po_number", "supplier_name", "email_content", 
         "supp_po_number", "search_type", "invoice_search_type", "multi_invoices"
     ]:
         if key not in st.session_state:
@@ -50,11 +64,14 @@ if __name__ == "__main__":
 
     #--------------------------------------------------------------------------
     # Two main buttons for selecting the search type.
-    col1, col2 = st.columns(2)
+    col1, col2, col3 = st.columns(3)
     with col1:
+        if st.button("Email Parser"):
+            st.session_state.search_type = 'email'
+    with col2:
         if st.button("Code Based Search"):
             st.session_state.search_type = 'code'
-    with col2:
+    with col3:
         if st.button("Supplier Name Based Search"):
             st.session_state.search_type = 'name'
 
@@ -114,6 +131,11 @@ if __name__ == "__main__":
             "Enter PO Number (Optional):",
             placeholder='Optional',
             value=st.session_state.supp_po_number
+        )
+    elif st.session_state.search_type == 'email':
+        st.session_state.email_content = st.text_input(
+            "Paste Your Email Content Here",
+            value=st.session_state.email_content
         )
     else:
         st.write("Please select a search type above to display the corresponding input fields.")
@@ -188,7 +210,8 @@ if __name__ == "__main__":
                 # Close Snowflake Connection And Clear the Cache
                 sf_conn.close_connection()
                 st.cache_resource.clear()
-
+    elif st.session_state.search_type == 'email':
+        st.write(st.session_state.email_content)
     # Optional filtering section (only for results from code-based search).
     if (st.session_state.search_type == 'code' and 
         st.session_state.result_df is not None and 
