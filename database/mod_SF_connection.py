@@ -57,6 +57,8 @@ class SF_Connection:
         access_token: str = response.json().get("access_token", "")
         try:
             print("Attempting to connect using OAuth authentication...")
+            print(f"Role: {self.role}")
+            print(f"Warehouse: {self.wh}")
             connection2: SnowflakeConnection = snowflake.connector.connect(
                 account=account,
                 database=self.database,
