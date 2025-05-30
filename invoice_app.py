@@ -30,7 +30,7 @@ def get_snowflake_connection():
 
 if __name__ == "__main__":
     if sys.platform == 'win32' or sys.platform == 'darwin':        
-        load_dotenv('../.env')
+        load_dotenv('.env')
 
     # Initialize session state variables for input fields and dynamic multi-invoice list.
     st.set_page_config(
