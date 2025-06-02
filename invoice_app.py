@@ -38,6 +38,21 @@ if __name__ == "__main__":
         initial_sidebar_state="auto"
     )
 
+    st.markdown(
+        """
+        <style>
+        /* Adjust the width and height of text input */
+        div[data-testid="text"] input {
+            width: 600px !important;
+            height: 50px !important;
+            font-size: 18px !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True
+    )
+
+
     for key in [
         "invoice_number", "supplier_code", "po_number", "supplier_name", "email_content", 
         "supp_po_number", "search_type", "invoice_search_type", "multi_invoices"
