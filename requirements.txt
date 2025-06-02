@@ -1,4 +1,5 @@
 openpyxl
+python-dotenv
 streamlit
 snowflake-snowpark-python
 snowflake-connector-python[pandas]
