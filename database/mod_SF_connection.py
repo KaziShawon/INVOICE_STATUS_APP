@@ -3,7 +3,6 @@ The aim of this module is to set up the connections to SF and SQL servers (and t
 '''
 import os
 import sys
-import git
 import base64
 import requests
 import snowflake
@@ -12,9 +11,6 @@ from dotenv import load_dotenv
 from snowflake.snowpark import Session
 from snowflake.connector import SnowflakeConnection
 from snowflake.connector.pandas_tools import write_pandas
-
-# repo = git.Repo('.', search_parent_directories=True)
-# sys.path.insert(0, str(repo.working_tree_dir))
 
 from utils import GetCredentials
 
