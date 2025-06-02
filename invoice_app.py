@@ -38,20 +38,6 @@ if __name__ == "__main__":
         initial_sidebar_state="auto"
     )
 
-    st.markdown(
-        """
-        <style>
-        /* Adjust the width and height of text input */
-        div[data-testid="text"] input {
-            width: 600px !important;
-            height: 50px !important;
-            font-size: 18px !important;
-        }
-        </style>
-        """,
-        unsafe_allow_html=True
-    )
-
 
     for key in [
         "invoice_number", "supplier_code", "po_number", "supplier_name", "email_content", 
@@ -68,14 +54,12 @@ if __name__ == "__main__":
 
     #--------------------------------------------------------------------------
     # Two main buttons for selecting the search type.
-    col1, col2, col3 = st.columns(3)
+    col1, col2 = st.columns(2)
+
     with col1:
-        if st.button("Email Parser"):
-            st.session_state.search_type = 'email'
-    with col2:
         if st.button("Code Based Search"):
             st.session_state.search_type = 'code'
-    with col3:
+    with col2:
         if st.button("Supplier Name Based Search"):
             st.session_state.search_type = 'name'
 
@@ -214,8 +198,8 @@ if __name__ == "__main__":
                 # Close Snowflake Connection And Clear the Cache
                 sf_conn.close_connection()
                 st.cache_resource.clear()
-    elif st.session_state.search_type == 'email':
-        st.write(st.session_state.email_content)
+    # elif st.session_state.search_type == 'email':
+    #     st.write(st.session_state.email_content)
     # Optional filtering section (only for results from code-based search).
     if (st.session_state.search_type == 'code' and 
         st.session_state.result_df is not None and 
