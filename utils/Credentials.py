@@ -29,12 +29,3 @@ class GetCredentials:
         rs_sfcs = self._get_secret("SF-CLIENT-SECRET")
 
         return rs_sfcl, rs_sfcs
-
-if __name__ == "__main__":
-    print(f"\n> Key Vault Name: {os.getenv('key-vault-name')}")
-
-    creds = GetCredentials(kvName=os.getenv('key-vault-name'))
-
-    print(f"\n>\topenai: {creds.get_openai_api_key()}")
-    print(f"\n>\tdb secrets: {creds.get_db_credentials()}")
-
