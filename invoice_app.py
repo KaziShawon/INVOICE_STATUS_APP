@@ -3,6 +3,7 @@ import sys
 import json
 import pandas as pd
 import streamlit as st
+from dotenv import load_dotenv
 from database import QueryBuilder
 from database import SF_Connection
 from handlers import InvoiceHandler
@@ -28,6 +29,9 @@ def get_snowflake_connection():
     return sf_conn
 
 if __name__ == "__main__":
+    if sys.platform == 'win32' or sys.platform == 'darwin':        
+        load_dotenv('.env')
+
     # Initialize session state variables for input fields and dynamic multi-invoice list.
     st.set_page_config(
         page_title="AP Invoice Agent",

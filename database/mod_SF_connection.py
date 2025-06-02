@@ -3,10 +3,20 @@ The aim of this module is to set up the connections to SF and SQL servers (and t
 '''
 import os
 import sys
+import git
+import base64
+import requests
+import snowflake
 import pandas as pd
+from dotenv import load_dotenv
 from snowflake.snowpark import Session
-import snowflake.connector as SF_CONNECTOR
+from snowflake.connector import SnowflakeConnection
 from snowflake.connector.pandas_tools import write_pandas
+
+# repo = git.Repo('.', search_parent_directories=True)
+# sys.path.insert(0, str(repo.working_tree_dir))
+
+from utils import GetCredentials
 
 class SF_Connection:
     """
@@ -19,67 +29,56 @@ class SF_Connection:
         role (str): The Snowflake role to assume.
         running (str): Mode of running ('locally' or server; default is server).
     """
+    def __init__(self, database: str, schema: str, warehouse: str, role: str) -> None:
+            self.database: str = database
+            self.schema: str = schema
+            self.wh: str = warehouse
+            self.role: str = role
+            self.connection: SnowflakeConnection = self._create_connection()
 
-    def __init__(self, database, schema, warehouse, role):
-        self.database = database
-        self.schema = schema
-        self.wh = warehouse
-        self.role = role
-        self.connection = self._create_connection()
-
-    def _create_connection(self):
-        """
-        Creates a Snowflake connection based on the environment.
-
+    def _create_connection(self) -> SnowflakeConnection:
+        """Creates a Snowflake connection based on the environment.
         Returns:
-            connection (object): A Snowflake connection object.
+            SnowflakeConnection: A Snowflake connection object.
         """
-        account='gildan.east-us-2.azure'
-   
-        # Case 1: Locally running and using ExternalBrowser authentication
-        if sys.platform == 'win32' or sys.platform == 'darwin':  # Windows or macOS
-            # Get the current logged-in user
-            user = os.getlogin()
-            print(f"Logged-in user: {user}")
-            try:
-                print("Attempting to connect using ExternalBrowser authentication...")
-                connection = SF_CONNECTOR.connect(
-                    user=user+'@gildan.com',
-                    account=account,
-                    database=self.database,
-                    schema=self.schema,
-                    warehouse=self.wh,
-                    role=self.role,
-                    authenticator='externalbrowser'
-                )
-                print("Connection successful!")
-                return connection
-            except Exception as e:
-                print(f"Error while connecting: {e}")
-        
-        # Case 2: Linux server with Username and Password
-        elif sys.platform == 'linux':
-            user=os.environ['SF_USERNAME']
-            password=os.environ['SF_PASSWORD']
-            
-            try:
-                print("Attempting to connect using Username/Password authentication...")
-        
-                connection = SF_CONNECTOR.connect(
-                    account=account,
-                    user=user,
-                    password=password,
-                    database=self.database,
-                    schema=self.schema,
-                    warehouse=self.wh,
-                    role=self.role
-                )
-                print("Connection successful!")
-                return connection
-            except Exception as e:
-                print(f"Error while connecting: {e}")
-        else:
-            print("Unsupported platform for Snowflake connection.")
+        creds = GetCredentials(kvname=os.getenv('key-vault-name'))
+        account: str = "gildan.east-us-2.azure"
+        okta_oauth_token_endpoint: str = os.getenv("OKTA_OAUTH_TOKEN_ENDPOINT", "") + "/" + os.getenv("SERIAL_NUMBER") + "/v1/token"
+        print(f"\n\n\t>> Okta Endpoint: {okta_oauth_token_endpoint}\n")
+        scope: str = os.getenv("SCOPE", "")
+        client_id, client_secret = creds.get_db_credentials()
+        if not scope or not client_secret or not client_id or not okta_oauth_token_endpoint:
+            raise ValueError("Environment variables are missing.")
+        client_credentials: str = f"{client_id}:{client_secret}"
+        encoded_credentials: str = base64.b64encode(client_credentials.encode("utf-8")).decode("utf-8")
+        headers: dict[str, str] = {
+            "Accept": "application/json",
+            "Authorization": f"Basic {encoded_credentials}",
+            "Cache-Control": "no-cache",
+            "Content-Type": "application/x-www-form-urlencoded",
+        }
+        data: dict[str, str] = {"grant_type": "client_credentials", "scope": scope}
+        response: requests.Response = requests.post(okta_oauth_token_endpoint, headers=headers, data=data, timeout=10)
+        if not response.ok:
+            raise ConnectionError("Failed to obtain access token.")
+        access_token: str = response.json().get("access_token", "")
+        try:
+            print("Attempting to connect using OAuth authentication...")
+            print(f"Role: {self.role}")
+            print(f"Warehouse: {self.wh}")
+            connection2: SnowflakeConnection = snowflake.connector.connect(
+                account=account,
+                database=self.database,
+                role=self.role,
+                schema=self.schema,
+                token=access_token,
+                warehouse=self.wh,
+                authenticator="oauth",
+            )
+            print("Connection successful!")
+            return connection2
+        except Exception as e:
+            raise Exception(f"Error while connecting: {e}")
 
     def execute_query(self, query, params):
         """
@@ -255,8 +254,8 @@ class Snowpark_Session:
                 return session
 
             elif sys.platform == 'linux':
-                user = os.environ.get('SF_USERNAME')
-                password = os.environ.get('SF_PASSWORD')
+                user = os.getenv('SF_USERNAME')
+                password = os.getenv('SF_PASSWORD')
 
                 if not user or not password:
                     raise ValueError("Environment variables SF_USERNAME and SF_PASSWORD must be set on Linux.")
