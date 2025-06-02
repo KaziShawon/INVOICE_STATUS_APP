@@ -1,5 +1,6 @@
 openpyxl
 python-dotenv
 streamlit
+azure-keyvault-secrets
 snowflake-snowpark-python
 snowflake-connector-python[pandas]
