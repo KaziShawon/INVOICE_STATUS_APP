@@ -41,7 +41,7 @@ class SF_Connection:
         Returns:
             SnowflakeConnection: A Snowflake connection object.
         """
-        creds = GetCredentials(kvname=os.getenv('key-vault-name'))
+        creds = GetCredentials(kvname=os.getenv('key_vault_name'))
         account: str = "gildan.east-us-2.azure"
         okta_oauth_token_endpoint: str = os.getenv("OKTA_OAUTH_TOKEN_ENDPOINT", "") + "/" + os.getenv("SERIAL_NUMBER") + "/v1/token"
         print(f"\n\n\t>> Okta Endpoint: {okta_oauth_token_endpoint}\n")
