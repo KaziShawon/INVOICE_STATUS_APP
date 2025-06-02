@@ -9,8 +9,8 @@ if sys.platform == 'win32' or sys.platform == 'darwin':
     load_dotenv(r"C:\Users\ksshawon\Work-Repo\Account_Payable_Automation\.env")
     
 class GetCredentials:
-    def __init__(self, kvName: str):
-        KVUri = f"https://{kvName}.vault.azure.net"
+    def __init__(self, kvname: str):
+        KVUri = f"https://{kvname}.vault.azure.net"
         self.client = SecretClient(vault_url=KVUri, credential=DefaultAzureCredential())
 
     def _get_secret(self, secret_name):
