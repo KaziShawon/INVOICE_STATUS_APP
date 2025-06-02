@@ -3,6 +3,7 @@ The aim of this module is to set up the connections to SF and SQL servers (and t
 '''
 import os
 import sys
+import git
 import base64
 import requests
 import snowflake
@@ -11,6 +12,11 @@ from dotenv import load_dotenv
 from snowflake.snowpark import Session
 from snowflake.connector import SnowflakeConnection
 from snowflake.connector.pandas_tools import write_pandas
+
+# repo = git.Repo('.', search_parent_directories=True)
+# sys.path.insert(0, str(repo.working_tree_dir))
+
+from utils import GetCredentials
 
 class SF_Connection:
     """
@@ -35,11 +41,12 @@ class SF_Connection:
         Returns:
             SnowflakeConnection: A Snowflake connection object.
         """
+        creds = GetCredentials(kvname=os.getenv('key-vault-name'))
         account: str = "gildan.east-us-2.azure"
-        okta_oauth_token_endpoint: str = os.getenv("OKTA_OAUTH_TOKEN_ENDPOINT", "")
-        client_id: str = os.getenv("CLIENT_ID", "")
-        client_secret: str = os.getenv("CLIENT_SECRET", "")
+        okta_oauth_token_endpoint: str = os.getenv("OKTA_OAUTH_TOKEN_ENDPOINT", "") + "/" + os.getenv("SERIAL_NUMBER") + "/v1/token"
+        print(f"\n\n\t>> Okta Endpoint: {okta_oauth_token_endpoint}\n")
         scope: str = os.getenv("SCOPE", "")
+        client_id, client_secret = creds.get_db_credentials()
         if not scope or not client_secret or not client_id or not okta_oauth_token_endpoint:
             raise ValueError("Environment variables are missing.")
         client_credentials: str = f"{client_id}:{client_secret}"
