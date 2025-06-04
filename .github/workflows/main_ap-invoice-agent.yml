@@ -12,7 +12,7 @@ on:
       - main
     paths:
       - '**.py' # Trigger Workflow for any python script changes
-      - '**main_ap-invoice-agent.yml'
+      - '**agent.yml'
       - '**requirements.txt'
   workflow_dispatch:
 
