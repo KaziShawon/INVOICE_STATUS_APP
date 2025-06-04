@@ -28,11 +28,9 @@ class QueryBuilder:
                     PD.RMDMTJ AS "Payment Date"
                 FROM WORLD_PRODUCTION.WORLD.F0411
 
-                -- Join to get business unit and country code
+                -- Join to get business unit
                 INNER JOIN PRODUCTION.REPORTING.DIM_BUSINESS_UNIT_WORLD AS BU
                     ON F0411.RPMCU = BU.NK_BUSINESS_UNIT  -- Matching business unit codes
-                -- Filter only for Honduras (HN)
-                AND BU.COUNTRY_CODE = 'HN'
 
                 -- Existing joins for supplier and company names
                 LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS SUPPLIER_NAME 
@@ -58,7 +56,10 @@ class QueryBuilder:
                     AND F0411.RPSFX = PD.RNSFX
 
                 -- Filters
-                WHERE F0411.RPPO LIKE %s
+                WHERE
+                -- Filter only for Honduras (HN)
+                BU.COUNTRY_CODE = 'HN'
+                AND F0411.RPPO LIKE %s
                 AND F0411.RPAN8 LIKE %s
                 {invoice_clause}
                 AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
@@ -135,15 +136,14 @@ class QueryBuilder:
                 -- Join to DIM_BUSINESS_UNIT_WORLD to get country code
                 INNER JOIN PRODUCTION.REPORTING.DIM_BUSINESS_UNIT_WORLD AS BU
                     ON F0411.RPMCU = BU.NK_BUSINESS_UNIT  -- Matching business unit codes
-
-                -- Filter only for Honduras (HN)
-                AND BU.COUNTRY_CODE = 'HN'
-
                 LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS SUPPLIER_NAME 
                     ON SUPPLIER_NAME.ABAN8 = F0411.RPAN8
                 LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS COMPANY_NAME 
                     ON LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0') = F0411.RPCO
-                WHERE SUPPLIER_NAME.ABALPH ILIKE %s
+                WHERE 
+                    -- Filter only for Honduras (HN)
+                    BU.COUNTRY_CODE = 'HN'
+                    AND SUPPLIER_NAME.ABALPH ILIKE %s
                     AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
                     AND (%s = '' OR RPPO ILIKE %s)
 
@@ -169,14 +169,14 @@ class QueryBuilder:
                 INNER JOIN PRODUCTION.REPORTING.DIM_BUSINESS_UNIT_WORLD AS BU
                     ON F0411.RPMCU = BU.NK_BUSINESS_UNIT  -- Matching business unit codes
 
-                -- Filter only for Honduras (HN)
-                AND BU.COUNTRY_CODE = 'HN'
-
                 LEFT JOIN E1_PRODUCTION.E1.F0101 AS SUPPLIER_NAME 
                     ON SUPPLIER_NAME.ABAN8 = F0411.RPAN8
                 LEFT JOIN E1_PRODUCTION.E1.F0101 AS COMPANY_NAME 
                     ON LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0') = F0411.RPCO
-                WHERE SUPPLIER_NAME.ABALPH ILIKE %s
+                WHERE 
+                    -- Filter only for Honduras (HN)
+                    BU.COUNTRY_CODE = 'HN'
+                    AND SUPPLIER_NAME.ABALPH ILIKE %s
                     AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
                     AND (%s = '' OR RPPO ILIKE %s)
             ) AS combined_results
