@@ -8,6 +8,7 @@ from database import QueryBuilder
 from database import SF_Connection
 from handlers import InvoiceHandler
 from handlers import SupplierHandler
+from datetime import datetime, timedelta
 
 @st.cache_resource
 def get_snowflake_connection():
@@ -29,6 +30,10 @@ def get_snowflake_connection():
     return sf_conn
 
 if __name__ == "__main__":
+<<<<<<< HEAD
+=======
+    start_time = datetime.now()
+>>>>>>> development
     if sys.platform == 'win32' or sys.platform == 'darwin':        
         load_dotenv('.env')
 
@@ -53,14 +58,12 @@ if __name__ == "__main__":
 
     #--------------------------------------------------------------------------
     # Two main buttons for selecting the search type.
-    col1, col2, col3 = st.columns(3)
+    col1, col2 = st.columns(2)
+
     with col1:
-        if st.button("Email Parser"):
-            st.session_state.search_type = 'email'
-    with col2:
         if st.button("Code Based Search"):
             st.session_state.search_type = 'code'
-    with col3:
+    with col2:
         if st.button("Supplier Name Based Search"):
             st.session_state.search_type = 'name'
 
@@ -195,12 +198,12 @@ if __name__ == "__main__":
                         st.dataframe(st.session_state.result_df)
                     else:
                         st.write(json.dumps(status))
-            if sys.platform == 'linux':  # Windows or macOS
+            if sys.platform == 'linux' and (datetime.now() - start_time >= timedelta(minutes=10)):
                 # Close Snowflake Connection And Clear the Cache
                 sf_conn.close_connection()
                 st.cache_resource.clear()
-    elif st.session_state.search_type == 'email':
-        st.write(st.session_state.email_content)
+    # elif st.session_state.search_type == 'email':
+    #     st.write(st.session_state.email_content)
     # Optional filtering section (only for results from code-based search).
     if (st.session_state.search_type == 'code' and 
         st.session_state.result_df is not None and 

@@ -19,7 +19,10 @@ llama-index-llms-openai = "^0.3.42"
 llama-index-llms-azure-openai = "^0.3.2"
 llama-index-program-openai = "^0.3.1"
 azure-keyvault-secrets = "^4.9.0"
+<<<<<<< HEAD
 
+=======
+>>>>>>> development
 
 [build-system]
 requires = ["poetry-core"]
