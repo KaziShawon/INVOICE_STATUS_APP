@@ -8,6 +8,7 @@ from database import QueryBuilder
 from database import SF_Connection
 from handlers import InvoiceHandler
 from handlers import SupplierHandler
+from datetime import datetime, timedelta
 
 @st.cache_resource
 def get_snowflake_connection():
@@ -29,6 +30,7 @@ def get_snowflake_connection():
     return sf_conn
 
 if __name__ == "__main__":
+    start_time = datetime.now()
     if sys.platform == 'win32' or sys.platform == 'darwin':        
         load_dotenv('.env')
 
@@ -37,7 +39,6 @@ if __name__ == "__main__":
         page_title="AP Invoice Agent",
         initial_sidebar_state="auto"
     )
-
 
     for key in [
         "invoice_number", "supplier_code", "po_number", "supplier_name", "email_content", 
@@ -194,10 +195,10 @@ if __name__ == "__main__":
                         st.dataframe(st.session_state.result_df)
                     else:
                         st.write(json.dumps(status))
-            # if sys.platform == 'linux':  # Windows or macOS
-            #     # Close Snowflake Connection And Clear the Cache
-            #     sf_conn.close_connection()
-            #     st.cache_resource.clear()
+            if sys.platform == 'linux' and (datetime.now() - start_time >= timedelta(minutes=10)):
+                # Close Snowflake Connection And Clear the Cache
+                sf_conn.close_connection()
+                st.cache_resource.clear()
     # elif st.session_state.search_type == 'email':
     #     st.write(st.session_state.email_content)
     # Optional filtering section (only for results from code-based search).
