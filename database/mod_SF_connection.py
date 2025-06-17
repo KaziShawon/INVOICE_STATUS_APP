@@ -3,10 +3,6 @@ The aim of this module is to set up the connections to SF and SQL servers (and t
 '''
 import os
 import sys
-<<<<<<< HEAD
-import git
-=======
->>>>>>> development
 import base64
 import requests
 import snowflake
@@ -16,12 +12,6 @@ from snowflake.snowpark import Session
 from snowflake.connector import SnowflakeConnection
 from snowflake.connector.pandas_tools import write_pandas
 
-<<<<<<< HEAD
-# repo = git.Repo('.', search_parent_directories=True)
-# sys.path.insert(0, str(repo.working_tree_dir))
-
-=======
->>>>>>> development
 from utils import GetCredentials
 
 class SF_Connection:
@@ -47,11 +37,7 @@ class SF_Connection:
         Returns:
             SnowflakeConnection: A Snowflake connection object.
         """
-<<<<<<< HEAD
-        creds = GetCredentials(kvname=os.getenv('key-vault-name'))
-=======
         creds = GetCredentials(kvname=os.getenv('key_vault_name'))
->>>>>>> development
         account: str = "gildan.east-us-2.azure"
         okta_oauth_token_endpoint: str = os.getenv("OKTA_OAUTH_TOKEN_ENDPOINT", "") + "/" + os.getenv("SERIAL_NUMBER") + "/v1/token"
         print(f"\n\n\t>> Okta Endpoint: {okta_oauth_token_endpoint}\n")

@@ -30,10 +30,7 @@ def get_snowflake_connection():
     return sf_conn
 
 if __name__ == "__main__":
-<<<<<<< HEAD
-=======
     start_time = datetime.now()
->>>>>>> development
     if sys.platform == 'win32' or sys.platform == 'darwin':        
         load_dotenv('.env')
 
