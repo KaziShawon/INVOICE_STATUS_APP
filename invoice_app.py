@@ -4,6 +4,7 @@ import json
 import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
+from utils import GetCredentials
 from database import QueryBuilder
 from database import SF_Connection
 from handlers import InvoiceHandler
@@ -28,6 +29,10 @@ def get_snowflake_connection():
             role=os.getenv("db_role")
         )
     return sf_conn
+
+def get_openai_credentials():
+    _creds = GetCredentials(kvname=os.getenv('key_vault_name'))
+    return _creds.get_openai_api_key()
 
 if __name__ == "__main__":
     start_time = datetime.now()
