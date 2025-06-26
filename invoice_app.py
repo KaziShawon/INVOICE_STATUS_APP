@@ -11,7 +11,7 @@ from handlers import SupplierHandler
 from datetime import datetime, timedelta
 
 @st.cache_resource(
-        ttl=timedelta(minutes=5)
+        ttl=timedelta(minutes=15)
 )
 def get_snowflake_connection():
     # Initialize your SF_Connection with appropriate parameters
@@ -197,10 +197,7 @@ if __name__ == "__main__":
                         st.dataframe(st.session_state.result_df)
                     else:
                         st.write(json.dumps(status))
-            # if sys.platform == 'linux' and (datetime.now() - start_time >= timedelta(minutes=10)):
-            #     # Close Snowflake Connection And Clear the Cache
-            #     sf_conn.close_connection()
-            #     st.cache_resource.clear()
+
     # elif st.session_state.search_type == 'email':
     #     st.write(st.session_state.email_content)
     # Optional filtering section (only for results from code-based search).
