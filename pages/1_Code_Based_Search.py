@@ -49,16 +49,37 @@ def main():
     )
 
     if st.session_state.invoice_search_type == "Single Invoice Status":
-        inv = st.text_input("Invoice #", value=st.session_state.get("invoice_number", ""))
-        po = st.text_input("PO #", value=st.session_state.get("po_number", ""))
-        supplier = st.text_input("Supplier Code", value=st.session_state.get("supplier_code", ""))
+        inv = st.text_input(
+            "Enter Invoice Number:",
+            placeholder="Ex. 1234",
+            value=st.session_state.get("invoice_number", "")
+        )
+        po = st.text_input(
+            "Enter PO Number:",
+            placeholder="Ex. 9876",
+            value=st.session_state.get("po_number", "")
+        )
+        supplier = st.text_input(
+            "Enter Supplier Code:",
+            placeholder="Ex. 5678",
+            value=st.session_state.get("supplier_code", "")
+        )
     else:
         comma = st.text_input(
-            "Invoice #s (comma separated)",
+            "Enter Invoice Numbers (comma separated):",
+            placeholder="Ex. 1234, 5678, 9012",
             value=st.session_state.get("multi_invoices", "")
         )
-        po = st.text_input("PO # (Optional)", value=st.session_state.get("po_number", ""))
-        supplier = st.text_input("Supplier Code (Optional)", value=st.session_state.get("supplier_code", ""))
+        po = st.text_input(
+            "Enter PO Number (Optional):",
+            placeholder="Ex. 9876",
+            value=st.session_state.get("po_number", "")
+        )
+        supplier = st.text_input(
+            "Enter Supplier Code (Optional):",
+            placeholder="Ex. 5678",
+            value=st.session_state.get("supplier_code", "")
+        )
 
     if st.button("Check Invoice Status"):
         sf_conn = get_snowflake_connection()
@@ -98,5 +119,4 @@ def main():
         st.rerun()
 
 if __name__ == "__main__":
-
     main()

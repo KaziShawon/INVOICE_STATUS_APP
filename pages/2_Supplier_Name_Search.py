@@ -39,10 +39,18 @@ def get_snowflake_connection():
 def main():
     st.title("Supplier Name Search")
 
-    name = st.text_input("Supplier Name", value=st.session_state.get("supplier_name", ""))
-    po = st.text_input("PO # (Optional)", value=st.session_state.get("supp_po_number", ""))
+    name = st.text_input(
+        "Enter Supplier Name:",
+        placeholder='Ex. gildan de sula',
+        value=st.session_state.get("supplier_name", "")
+    )
+    po = st.text_input(
+        "Enter PO Number (Optional):",
+        placeholder='Optional',
+        value=st.session_state.get("supp_po_number", "")
+    )
 
-    if st.button("Check Supplier"):
+    if st.button("Check Invoice Status"):
         if not name.strip():
             st.warning("Please enter a supplier name.")
             return
