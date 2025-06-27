@@ -2,10 +2,9 @@ import os
 from typing import List, Optional
 from pydantic import BaseModel, Field
 
-from llama_index.llms.azure_openai import AzureOpenAI
 from llama_index.core.program import FunctionCallingProgram
 
-from Prompt import InvoiceExtractionPrompt
+from .Prompt import InvoiceExtractionPrompt
 
 # Define the pydantic data model for extracted entities
 class EmailData(BaseModel):
