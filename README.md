@@ -36,7 +36,13 @@ It uses a modular design with dedicated handler classes, a query builder for dyn
 ├── notebooks/
 │   ├── .env                            # Environment variables for jupyter notebook configurations
 │   └── experiments.ipynb               # Jupyter notebook for experimental analyses
+├── pages/
+|   ├── 1_Code_Based_Search.py          # Code Based Search Page
+|   ├── 2_Supplier_Name_Search.py       # Supplier Nambe Based Search Page
+│   └── 3_Email_Parser.py               # Email Parser Agent Page 
 ├── utils/
+|   ├── __init__.py                     # Initializes the utils module
+|   ├── Credentials.py                  # Azure Key-Vault Retrieval class
 │   └── Logger.py                       # Custom logging utility for the application
 ├── .gitignore                          # Specifies files and directories to be ignored by Git
 ├── invoice_app.py                      # Main entry point for the Streamlit application
