@@ -1,4 +1,3 @@
-import git
 import os
 import sys
 from datetime import datetime, timedelta
