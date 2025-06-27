@@ -224,43 +224,23 @@
 #                 del st.session_state[key]
 #             st.rerun()
 
-# import streamlit as st
-# from pathlib import Path
-# import sys
 
-# HERE = Path(__file__).parent
-
-
-# # 2. Define your pages
-# PAGES = [
-#     st.Page(HERE / "app_pages" / "1_Code_Based_Search.py", title="Code Search", icon="🔎"),
-#     st.Page(HERE / "app_pages" / "2_Supplier_Name_Search.py", title="Supplier Search", icon="🏢"),
-#     st.Page(HERE / "app_pages" / "3_Email_Parser.py", title="Email Parser", icon="📧"),
-# ]
-
-# # 1. Configure page––common settings across all pages
-# st.set_page_config(page_title="AP Invoice Agent", layout="wide")
-# # 3. Render navigation in sidebar
-# selected_page = st.navigation(PAGES, position="sidebar", expanded=True)
-
-# print(f"\nHere: {HERE}")
-# print("\nPages: ", PAGES, file=sys.stderr)
-# # 4. Run the selected page
-# selected_page.run()
+# --------------------------------------------------------------------------------------------------------------------------
+# --------------------------------------------------------------------------------------------------------------------------
 
 import streamlit as st
 
 st.set_page_config(page_title="AP Invoice Agent", initial_sidebar_state="auto")
 
 st.title("AP Invoice Agent")
-st.sidebar.title("Navigation")
+# st.sidebar.success("Select a page above.")
 
-# Add links to each page
-st.sidebar.info(
-    """
-    Use the sidebar to navigate:
-    - Code-Based Search
+st.markdown("""
+    ## About this app
+    This is a AP Invoice application that performs:
+    - Code Based Search
     - Supplier Name Search
-    - Email Content (optional)
-    """
-)
+    - Email Parser Agent Search
+
+    Choose a page from the sidebar !
+    """)
