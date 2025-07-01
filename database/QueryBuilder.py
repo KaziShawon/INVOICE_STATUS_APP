@@ -26,7 +26,8 @@ class QueryBuilder:
                         ELSE 'Unknown status'
                     END AS "Invoice Status",
                     F0411.RPPO AS "PO Number",
-                    PD.RMDMTJ AS "Payment Date"
+                    PD.RMDMTJ AS "Payment Date",
+                    F0411.RPDGJ AS "G/L Date"
                 FROM {source}.F0411
 
                 -- Existing joins for supplier and company names
@@ -172,7 +173,8 @@ class QueryBuilder:
                         ELSE 'Unknown status'
                     END AS "Invoice Status",
                     F0411.RPPO AS "PO Number",
-                    PD.RMDMTJ AS "Payment Date"
+                    PD.RMDMTJ AS "Payment Date",
+                    F0411.RPDGJ AS "G/L Date"
                 FROM WORLD_PRODUCTION.WORLD.F0411 AS F0411
 
                 LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS SUPPLIER_NAME 
@@ -218,7 +220,8 @@ class QueryBuilder:
                         ELSE 'Unknown status'
                     END AS "Invoice Status",
                     F0411.RPPO AS "PO Number",
-                    PD.RMDMTJ AS "Payment Date"
+                    PD.RMDMTJ AS "Payment Date",
+                    F0411.RPDGJ AS "G/L Date"
                 FROM E1_PRODUCTION.E1.F0411 AS F0411
 
                 LEFT JOIN E1_PRODUCTION.E1.F0101 AS SUPPLIER_NAME 
