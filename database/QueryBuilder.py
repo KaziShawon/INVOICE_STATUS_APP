@@ -44,8 +44,8 @@ class QueryBuilder:
                         F0414.RNDOC,
                         F0414.RNDCT,
                         F0414.RNSFX
-                    FROM WORLD_PRODUCTION.WORLD.F0413 AS F0413
-                    INNER JOIN WORLD_PRODUCTION.WORLD.F0414 AS F0414
+                    FROM {source}.F0413 AS F0413
+                    INNER JOIN {source}.F0414 AS F0414
                         ON F0414.RNPYID = F0413.RMPYID
                 ) AS PD
                     ON F0411.RPDOC = PD.RNDOC
@@ -171,13 +171,31 @@ class QueryBuilder:
                         WHEN F0411.RPPST = '#' THEN 'In payment process'
                         ELSE 'Unknown status'
                     END AS "Invoice Status",
-                    F0411.RPPO AS "PO Number"
+                    F0411.RPPO AS "PO Number",
+                    PD.RMDMTJ AS "Payment Date"
                 FROM WORLD_PRODUCTION.WORLD.F0411 AS F0411
 
                 LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS SUPPLIER_NAME 
                     ON SUPPLIER_NAME.ABAN8 = F0411.RPAN8
                 LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS COMPANY_NAME 
                     ON LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0') = F0411.RPCO
+
+                -- Existing join for payment details
+                LEFT JOIN (
+                    SELECT 
+                        F0413.RMPYID,
+                        F0413.RMDMTJ,
+                        F0414.RNDOC,
+                        F0414.RNDCT,
+                        F0414.RNSFX
+                    FROM WORLD_PRODUCTION.WORLD.F0413 AS F0413
+                    INNER JOIN WORLD_PRODUCTION.WORLD.F0414 AS F0414
+                        ON F0414.RNPYID = F0413.RMPYID
+                ) AS PD
+                    ON F0411.RPDOC = PD.RNDOC
+                    AND F0411.RPDCT = PD.RNDCT
+                    AND F0411.RPSFX = PD.RNSFX
+
                 WHERE 
                     SUPPLIER_NAME.ABALPH ILIKE %s
                     {world_company_clause}
@@ -199,13 +217,31 @@ class QueryBuilder:
                         WHEN F0411.RPPST = '#' THEN 'In payment process'
                         ELSE 'Unknown status'
                     END AS "Invoice Status",
-                    F0411.RPPO AS "PO Number"
+                    F0411.RPPO AS "PO Number",
+                    PD.RMDMTJ AS "Payment Date"
                 FROM E1_PRODUCTION.E1.F0411 AS F0411
 
                 LEFT JOIN E1_PRODUCTION.E1.F0101 AS SUPPLIER_NAME 
                     ON SUPPLIER_NAME.ABAN8 = F0411.RPAN8
                 LEFT JOIN E1_PRODUCTION.E1.F0101 AS COMPANY_NAME 
                     ON LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0') = F0411.RPCO
+
+                -- Existing join for payment details
+                LEFT JOIN (
+                    SELECT 
+                        F0413.RMPYID,
+                        F0413.RMDMTJ,
+                        F0414.RNDOC,
+                        F0414.RNDCT,
+                        F0414.RNSFX
+                    FROM E1_PRODUCTION.E1.F0413 AS F0413
+                    INNER JOIN E1_PRODUCTION.E1.F0414 AS F0414
+                        ON F0414.RNPYID = F0413.RMPYID
+                ) AS PD
+                    ON F0411.RPDOC = PD.RNDOC
+                    AND F0411.RPDCT = PD.RNDCT
+                    AND F0411.RPSFX = PD.RNSFX
+
                 WHERE 
                     SUPPLIER_NAME.ABALPH ILIKE %s
                     {e1_company_clause}
