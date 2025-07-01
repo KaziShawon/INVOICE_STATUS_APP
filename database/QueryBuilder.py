@@ -1,6 +1,15 @@
 class QueryBuilder:
+    # def __init__(self):
+    #     self.world_company_list = [
+    #         '00042', '00043', '00053', '00054', '00055', '00056', '00057', '00058', '00067',
+    #         '00076', '00092', '00093', '00654', '00656', '00657', '00970', '00971', '00974',
+    #         '00978', '00979', '00980', '00981', '00983', '00987', '00994', '00995', '00996',
+    #         '00997', '75000', '85000'
+    #     ]
+    #     self.e1_company_list = ['00195', '00384', '00403']
+
     @staticmethod
-    def invoice_f0411_query(invoice_numbers=None, supplier_code=None, po_number=None):
+    def invoice_f0411_query(world_company_codes, e1_company_codes ,invoice_numbers=None, supplier_code=None, po_number=None):
         if invoice_numbers and isinstance(invoice_numbers, list):
             invoice_clause = "AND F0411.RPVINV IN (" + ", ".join(["%s"] * len(invoice_numbers)) + ")"
             invoice_params = invoice_numbers
@@ -8,7 +17,7 @@ class QueryBuilder:
             invoice_clause = "AND F0411.RPVINV LIKE %s"
             invoice_params = ['%' + (invoice_numbers or '') + '%']
 
-        query = f"""
+        base_query = """
                 SELECT 
                     F0411.RPCO AS "Company", 
                     F0411.RPVINV AS "Invoice Number", 
@@ -26,17 +35,13 @@ class QueryBuilder:
                     END AS "Invoice Status",
                     F0411.RPPO AS "PO Number",
                     PD.RMDMTJ AS "Payment Date"
-                FROM WORLD_PRODUCTION.WORLD.F0411
-
-                -- Join to get business unit
-                INNER JOIN PRODUCTION.REPORTING.DIM_BUSINESS_UNIT_WORLD AS BU
-                    ON F0411.RPMCU = BU.NK_BUSINESS_UNIT  -- Matching business unit codes
+                FROM {source}.F0411
 
                 -- Existing joins for supplier and company names
-                LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS SUPPLIER_NAME 
+                LEFT JOIN {source}.F0101 AS SUPPLIER_NAME 
                     ON F0411.RPAN8 = SUPPLIER_NAME.ABAN8
 
-                LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS COMPANY_NAME 
+                LEFT JOIN {source}.F0101 AS COMPANY_NAME 
                     ON F0411.RPCO = LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0')
 
                 -- Existing join for payment details
@@ -57,23 +62,43 @@ class QueryBuilder:
 
                 -- Filters
                 WHERE
-                -- Filter only for Honduras (HN)
-                BU.COUNTRY_CODE = 'HN'
-                AND F0411.RPPO LIKE %s
-                AND F0411.RPAN8 LIKE %s
-                {invoice_clause}
-                AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
-
-                -- Sorting
-                ORDER BY F0411.RPVINV, F0411.RPDDJ DESC;
+                    F0411.RPPO LIKE %s
+                    AND F0411.RPAN8 LIKE %s
+                    {invoice_clause}
+                    {company_clause}
+                    AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
         """
         
-        params = [
-            '%' + po_number + '%',
-            '%' + (supplier_code or '') + '%'
-        ] + invoice_params
+        # Base params for PO and supplier
+        base_params = [ '%' + po_number + '%', '%' + (supplier_code or '') + '%']
+        # Prepare Clauses for World and E1 codes
+        world_clause = "AND F0411.RPCO IN (" + ", ".join(["%s"]*len(world_company_codes)) + ")"
+        e1_clause = "AND F0411.RPCO IN (" + ", ".join(["%s"]*len(e1_company_codes)) + ")"
         
-        return query, params
+        queries = []
+        params = []
+
+        # WORLD_PRODUCTION query block
+        queries.append(base_query.format(
+            source="WORLD_PRODUCTION.WORLD",
+            inv_clause=invoice_clause,
+            company_clause=world_clause
+        ))
+        params.extend(base_params + invoice_params + world_company_codes)
+
+        # E1_PRODUCTION query block
+        queries.append(base_query.format(
+            source="E1_PRODUCTION.E1",
+            invoice_clause=invoice_clause,
+            company_clause=e1_clause
+        ))
+        params.extend(base_params + invoice_params + e1_company_codes)
+
+        final_query = " UNION ALL ".join(queries) + """
+            ORDER BY "Invoice Number", "Invoice Due Date" DESC;
+        """
+        
+        return final_query, params
     
     @staticmethod
     def invoice_f4311_query(po_number):
