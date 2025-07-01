@@ -86,7 +86,7 @@ class InvoiceHandler:
         message = StatusTextGenerator.for_invoices(nums, statuses)
 
         # Group and summarize invoice data (summing open/gross amounts)
-        group_cols = [col for col in df.columns if col not in {'Open Amount', 'Gross Amount', 'Payment Date'}]
+        group_cols = [col for col in df.columns if col not in {'Open Amount', 'Gross Amount'}]
         summary = (
             df.groupby(group_cols, as_index=False, dropna=False)
               .agg({'Open Amount': 'sum', 'Gross Amount': 'sum'})
