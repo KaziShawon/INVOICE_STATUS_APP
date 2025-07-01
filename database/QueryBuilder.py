@@ -9,7 +9,7 @@ class QueryBuilder:
     #     self.e1_company_list = ['00195', '00384', '00403']
 
     @staticmethod
-    def invoice_f0411_query(world_company_codes, e1_company_codes ,invoice_numbers=None, supplier_code=None, po_number=None):
+    def invoice_f0411_query(world_company_codes, e1_company_codes ,invoice_numbers="", supplier_code="", po_number=""):
         if invoice_numbers and isinstance(invoice_numbers, list):
             invoice_clause = "AND F0411.RPVINV IN (" + ", ".join(["%s"] * len(invoice_numbers)) + ")"
             invoice_params = invoice_numbers
@@ -81,7 +81,7 @@ class QueryBuilder:
         # WORLD_PRODUCTION query block
         queries.append(base_query.format(
             source="WORLD_PRODUCTION.WORLD",
-            inv_clause=invoice_clause,
+            invoice_clause=invoice_clause,
             company_clause=world_clause
         ))
         params.extend(base_params + invoice_params + world_company_codes)
@@ -101,7 +101,7 @@ class QueryBuilder:
         return final_query, params
     
     @staticmethod
-    def invoice_f4311_query(world_company_codes, e1_company_codes, po_number):
+    def invoice_f4311_query(world_company_codes, e1_company_codes, po_number=""):
         base_f4311 = """
             SELECT
                 F4311.PDCO AS "Company",
@@ -159,7 +159,7 @@ class QueryBuilder:
         final_query = " UNION ALL ".join(queries) + """
             ORDER BY "PO Number", "Company";
         """
-        
+
         return final_query, params
     
     @staticmethod
