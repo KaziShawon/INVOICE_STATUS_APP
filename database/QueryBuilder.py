@@ -100,7 +100,7 @@ class QueryBuilder:
                 F4311.PDCO AS "Company",
                 F4311.PDDCTO AS "PO Type",
                 F4311.PDDOCO AS "PO Number",
-                F4311.PDDSC1 AS "PO Description"
+                F4311.PDDSC1 AS "PO Description",
                 CASE 
                     WHEN PDLTTR = 220 AND PDNXTR = 240 THEN '(Pending first approval) — The order is open'
                     WHEN PDLTTR = 220 AND PDNXTR = 280 THEN '(Pending approval) – The order is open'

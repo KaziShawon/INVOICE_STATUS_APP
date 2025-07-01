@@ -127,7 +127,7 @@ class InvoiceHandler:
             return (
                 pd.DataFrame(
                     unique_records,
-                    columns=['Company', 'PO Type', 'PO Number', 'Invoice Status']
+                    columns=['Company', 'PO Type', 'PO Number', 'Invoice Status', 'PO Description']
                 ),
                 ''
             )
