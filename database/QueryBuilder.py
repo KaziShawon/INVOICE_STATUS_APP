@@ -9,7 +9,7 @@ class QueryBuilder:
     #     self.e1_company_list = ['00195', '00384', '00403']
 
     @staticmethod
-    def invoice_f0411_query(world_company_codes, e1_company_codes ,invoice_numbers="", supplier_code="", po_number=""):
+    def invoice_f0411_query(world_company_codes, e1_company_codes ,invoice_numbers=None, supplier_code=None, po_number=None):
         if invoice_numbers and isinstance(invoice_numbers, list):
             invoice_clause = "AND F0411.RPVINV IN (" + ", ".join(["%s"] * len(invoice_numbers)) + ")"
             invoice_params = invoice_numbers
@@ -70,7 +70,7 @@ class QueryBuilder:
         """
         
         # Base params for PO and supplier
-        base_params = [ '%' + po_number + '%', '%' + (supplier_code or '') + '%']
+        base_params = [ '%' + (po_number or '') + '%', '%' + (supplier_code or '') + '%']
         # Prepare Clauses for World and E1 codes
         world_clause = "AND F0411.RPCO IN (" + ", ".join(["%s"]*len(world_company_codes)) + ")"
         e1_clause = "AND F0411.RPCO IN (" + ", ".join(["%s"]*len(e1_company_codes)) + ")"
@@ -101,12 +101,13 @@ class QueryBuilder:
         return final_query, params
     
     @staticmethod
-    def invoice_f4311_query(world_company_codes, e1_company_codes, po_number=""):
+    def invoice_f4311_query(world_company_codes, e1_company_codes, po_number=None):
         base_f4311 = """
             SELECT
                 F4311.PDCO AS "Company",
                 F4311.PDDCTO AS "PO Type",
                 F4311.PDDOCO AS "PO Number",
+                F4311.PDDSC1 AS "PO Description"
                 CASE 
                     WHEN PDLTTR = 220 AND PDNXTR = 240 THEN '(Pending first approval) — The order is open'
                     WHEN PDLTTR = 220 AND PDNXTR = 280 THEN '(Pending approval) – The order is open'
@@ -147,18 +148,16 @@ class QueryBuilder:
                 source="WORLD_PRODUCTION.WORLD",
                 company_placeholders=world_placeholders
             ))
-        params.extend(['%' + po_number + '%', *world_company_codes])
+        params.extend(['%' + (po_number or '') + '%', *world_company_codes])
 
         # E1_PRODUCTION query block
         queries.append(base_f4311.format(
                 source="E1_PRODUCTION.E1",
                 company_placeholders=e1_placeholders
             ))
-        params.extend(['%' + po_number + '%', *e1_company_codes])
+        params.extend(['%' + (po_number or '') + '%', *e1_company_codes])
 
-        final_query = " UNION ALL ".join(queries) + """
-            ORDER BY "PO Number", "Company";
-        """
+        final_query = " UNION ALL ".join(queries) + ";"
 
         return final_query, params
     
