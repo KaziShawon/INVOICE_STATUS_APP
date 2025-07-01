@@ -97,12 +97,12 @@ class QueryBuilder:
         final_query = " UNION ALL ".join(queries) + """
             ORDER BY "Invoice Number", "Invoice Due Date" DESC;
         """
-        
+
         return final_query, params
     
     @staticmethod
-    def invoice_f4311_query(po_number):
-        query = """
+    def invoice_f4311_query(world_company_codes, e1_company_codes, po_number):
+        base_f4311 = """
             SELECT
                 F4311.PDCO AS "Company",
                 F4311.PDDCTO AS "PO Type",
@@ -127,15 +127,40 @@ class QueryBuilder:
                     WHEN PDLTTR = 999 AND PDNXTR IN (230, 280, 380, 980) THEN '(Reversed order) — The order remains open'
                     ELSE 'Unknown Status'
                 END AS "Invoice Status"
-            FROM world_production.world.F4311 AS F4311
-            INNER JOIN PRODUCTION.REPORTING.DIM_BUSINESS_UNIT_WORLD AS BU
-                ON F4311.PDMCU = BU.NK_BUSINESS_UNIT
-            WHERE BU.COUNTRY_CODE = 'HN'
-            AND F4311.PDDOCO LIKE %s;
+            FROM WORLD_PRODUCTION.WORLD.F4311 AS F4311
+            WHERE F4311.PDDOCO LIKE %s
+                AND EXISTS (
+                    SELECT 1
+                    FROM {source}.F0411 AS F0411
+                    WHERE F0411.RPCO IN ({company_placeholders})
+                )  
         """
-        params = ('%' + po_number + '%')
+        # Build placeholders for company code lists
+        world_placeholders = ", ".join(["%s"] * len(world_company_codes))
+        e1_placeholders    = ", ".join(["%s"] * len(e1_company_codes))
 
-        return query, params
+        queries = []
+        params = []
+
+        # WORLD_PRODUCTION query block
+        queries.append(base_f4311.format(
+                source="WORLD_PRODUCTION.WORLD",
+                company_placeholders=world_placeholders
+            ))
+        params.extend(['%' + po_number + '%', *world_company_codes])
+
+        # E1_PRODUCTION query block
+        queries.append(base_f4311.format(
+                source="E1_PRODUCTION.E1",
+                company_placeholders=e1_placeholders
+            ))
+        params.extend(['%' + po_number + '%', *e1_company_codes])
+
+        final_query = " UNION ALL ".join(queries) + """
+            ORDER BY "PO Number", "Company";
+        """
+        
+        return final_query, params
     
     @staticmethod
     def invoice_supplier_query(supplier_name, supp_po_number=None):
