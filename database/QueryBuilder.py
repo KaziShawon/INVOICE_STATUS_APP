@@ -1,12 +1,4 @@
 class QueryBuilder:
-    # def __init__(self):
-    #     self.world_company_list = [
-    #         '00042', '00043', '00053', '00054', '00055', '00056', '00057', '00058', '00067',
-    #         '00076', '00092', '00093', '00654', '00656', '00657', '00970', '00971', '00974',
-    #         '00978', '00979', '00980', '00981', '00983', '00987', '00994', '00995', '00996',
-    #         '00997', '75000', '85000'
-    #     ]
-    #     self.e1_company_list = ['00195', '00384', '00403']
 
     @staticmethod
     def invoice_f0411_query(world_company_codes, e1_company_codes ,invoice_numbers=None, supplier_code=None, po_number=None):
@@ -162,7 +154,7 @@ class QueryBuilder:
         return final_query, params
     
     @staticmethod
-    def invoice_supplier_query(supplier_name, supp_po_number=None):
+    def invoice_supplier_query(world_company_codes, e1_company_codes , supplier_name, supp_po_number=None):
         query = """
             SELECT *
             FROM (
@@ -182,17 +174,13 @@ class QueryBuilder:
                     F0411.RPPO AS "PO Number"
                 FROM WORLD_PRODUCTION.WORLD.F0411 AS F0411
 
-                -- Join to DIM_BUSINESS_UNIT_WORLD to get country code
-                INNER JOIN PRODUCTION.REPORTING.DIM_BUSINESS_UNIT_WORLD AS BU
-                    ON F0411.RPMCU = BU.NK_BUSINESS_UNIT  -- Matching business unit codes
                 LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS SUPPLIER_NAME 
                     ON SUPPLIER_NAME.ABAN8 = F0411.RPAN8
                 LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS COMPANY_NAME 
                     ON LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0') = F0411.RPCO
                 WHERE 
-                    -- Filter only for Honduras (HN)
-                    BU.COUNTRY_CODE = 'HN'
-                    AND SUPPLIER_NAME.ABALPH ILIKE %s
+                    SUPPLIER_NAME.ABALPH ILIKE %s
+                    {world_company_clause}
                     AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
                     AND (%s = '' OR RPPO ILIKE %s)
 
@@ -214,18 +202,13 @@ class QueryBuilder:
                     F0411.RPPO AS "PO Number"
                 FROM E1_PRODUCTION.E1.F0411 AS F0411
 
-                -- Join to DIM_BUSINESS_UNIT_WORLD to get country code
-                INNER JOIN PRODUCTION.REPORTING.DIM_BUSINESS_UNIT_WORLD AS BU
-                    ON F0411.RPMCU = BU.NK_BUSINESS_UNIT  -- Matching business unit codes
-
                 LEFT JOIN E1_PRODUCTION.E1.F0101 AS SUPPLIER_NAME 
                     ON SUPPLIER_NAME.ABAN8 = F0411.RPAN8
                 LEFT JOIN E1_PRODUCTION.E1.F0101 AS COMPANY_NAME 
                     ON LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0') = F0411.RPCO
                 WHERE 
-                    -- Filter only for Honduras (HN)
-                    BU.COUNTRY_CODE = 'HN'
-                    AND SUPPLIER_NAME.ABALPH ILIKE %s
+                    SUPPLIER_NAME.ABALPH ILIKE %s
+                    {e1_company_clause}
                     AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
                     AND (%s = '' OR RPPO ILIKE %s)
             ) AS combined_results
@@ -234,21 +217,39 @@ class QueryBuilder:
             ORDER BY "Invoice Number", "Invoice Due Date" DESC;
         """
 
+        # Prepare Clauses for World and E1 codes
+        world_clause = "AND F0411.RPCO IN (" + ", ".join(["%s"] * len(world_company_codes)) + ")"
+        e1_clause = "AND F0411.RPCO IN (" + ", ".join(["%s"] * len(e1_company_codes)) + ")"
+
+        # Format the query with company codes
+        query = query.format(
+            world_company_clause=world_clause,
+            e1_company_clause = e1_clause
+        )
+
         # Clean the supplier name to handle spaces and convert it to upper case for case-insensitive matching
         supplier_name_clean = supplier_name.replace(' ', '%')
         supplier_name_param = '%' + supplier_name_clean.upper() + '%'
         # Handle the purchase order filter: if supp_po_number is empty, use an empty string
         po_param = supp_po_number or ''
-        po_ilike_param = '%' + (supp_po_number or '') + '%'
+        po_ilike_param = '%' + po_param + '%'
 
-        # Construct the parameter tuple for the union query (six placeholders)
-        params = (
-            supplier_name_param,  # For first query supplier name filter
-            po_param,             # For first query PO empty check
-            po_ilike_param,       # For first query PO ILIKE comparison
-            supplier_name_param,  # For second query supplier name filter
-            po_param,             # For second query PO empty check
-            po_ilike_param        # For second query PO ILIKE comparison
-        )
+        # Build params list for both union blocks
+        params = []
+        # WORLD_PRODUCTION block parameters
+        params.extend([
+            supplier_name_param,   # SUPPLIER_NAME.ABALPH ILIKE
+            *world_company_codes,  # company codes filter
+            po_param,
+            po_ilike_param         # F0411.RPPO ILIKE %s
+        ])
+
+        # E1_PRODUCTION block parameters
+        params.extend([
+            supplier_name_param,   # SUPPLIER_NAME.ABALPH ILIKE
+            *e1_company_codes,     # company codes filter
+            po_param,
+            po_ilike_param         # F0411.RPPO ILIKE %s
+        ])
 
         return query, params
