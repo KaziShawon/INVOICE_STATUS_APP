@@ -47,6 +47,13 @@ class InvoiceHandler:
     def __init__(self, sf_conn, query_builder):
         self.sf_conn = sf_conn
         self.query_builder = query_builder
+        self.world_company_codes = [
+                '00042', '00043', '00053', '00054', '00055', '00056', '00057', '00058', '00067',
+                '00076', '00092', '00093', '00654', '00656', '00657', '00970', '00971', '00974',
+                '00978', '00979', '00980', '00981', '00983', '00987', '00994', '00995', '00996',
+                '00997', '75000', '85000'
+            ]
+        self.e1_company_codes = ['00195', '00384', '00403']
 
     def get_invoice_status(
         self,
@@ -73,7 +80,13 @@ class InvoiceHandler:
         po_number: str | None
     ) -> pd.DataFrame:
         # Build and run the F0411 query
-        query, params = self.query_builder.invoice_f0411_query(invoice_numbers, supplier_code, po_number)
+        query, params = self.query_builder.invoice_f0411_query(
+            self.world_company_codes,
+            self.e1_company_codes,
+            invoice_numbers,
+            supplier_code,
+            po_number
+        )
         return self.sf_conn.import_df_from_SF_query(query, params)
 
     def _process_invoice_df(
@@ -99,7 +112,7 @@ class InvoiceHandler:
         po_number: str
     ) -> tuple[pd.DataFrame, str]:
         # Run PO-level query when invoice is not found
-        query, params = self.query_builder.invoice_f4311_query(po_number)
+        query, params = self.query_builder.invoice_f4311_query(self.world_company_codes, self.e1_company_codes, po_number)
         records = self.sf_conn.execute_query(query, params) or []
 
         # Remove duplicates while maintaining order
