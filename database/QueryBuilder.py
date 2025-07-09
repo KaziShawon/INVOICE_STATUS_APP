@@ -1,7 +1,8 @@
 class QueryBuilder:
 
     @staticmethod
-    def invoice_f0411_query(world_company_codes, e1_company_codes ,invoice_numbers=None, supplier_code=None, po_number=None):
+    def invoice_f0411_query(world_company_codes, e1_company_codes ,invoice_numbers=None, supplier_codes=None, po_numbers=None):
+        # Invoice number clause
         if invoice_numbers and isinstance(invoice_numbers, list):
             invoice_clause = "AND F0411.RPVINV IN (" + ", ".join(["%s"] * len(invoice_numbers)) + ")"
             invoice_params = invoice_numbers
@@ -10,12 +11,20 @@ class QueryBuilder:
             invoice_params = ['%' + (invoice_numbers or '') + '%']
 
         # PO number clause
-        if po_number and isinstance(po_number, list):
-            po_clause = "F0411.RPPO IN (" + ", ".join(["%s"] * len(po_number)) + ")"
-            po_params = po_number
+        if po_numbers and isinstance(po_numbers, list):
+            po_clause = "F0411.RPPO IN (" + ", ".join(["%s"] * len(po_numbers)) + ")"
+            po_params = po_numbers
         else:
             po_clause = "F0411.RPPO LIKE %s"
-            po_params = ['%' + (po_number or '') + '%']
+            po_params = ['%' + (po_numbers or '') + '%']
+
+        # Supplier code clause
+        if supplier_codes and isinstance(supplier_codes, list):
+            supplier_clause = "AND F0411.RPAN8 IN (" + ", ".join(["%s"] * len(supplier_codes)) + ")"
+            supplier_params = supplier_codes
+        else:
+            supplier_clause = "AND F0411.RPAN8 LIKE %s"
+            supplier_params = ['%' + (supplier_codes or '') + '%']
 
         base_query = """
                 SELECT 
@@ -64,7 +73,7 @@ class QueryBuilder:
                 -- Filters
                 WHERE
                     {po_clause}
-                    AND F0411.RPAN8 LIKE %s
+                    {supplier_clause}
                     {invoice_clause}
                     {company_clause}
                     AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
@@ -73,7 +82,7 @@ class QueryBuilder:
         # Base params for PO and supplier
         base_params = []
         base_params.extend(po_params)
-        base_params.append('%' + (supplier_code or '') + '%')
+        base_params.extend(supplier_params)
         # Prepare Clauses for World and E1 codes
         world_clause = "AND F0411.RPCO IN (" + ", ".join(["%s"]*len(world_company_codes)) + ")"
         e1_clause = "AND F0411.RPCO IN (" + ", ".join(["%s"]*len(e1_company_codes)) + ")"
@@ -84,6 +93,7 @@ class QueryBuilder:
         # WORLD_PRODUCTION query block
         queries.append(base_query.format(
             source="WORLD_PRODUCTION.WORLD",
+            supplier_clause=supplier_clause,
             invoice_clause=invoice_clause,
             po_clause=po_clause,
             company_clause=world_clause
@@ -93,6 +103,7 @@ class QueryBuilder:
         # E1_PRODUCTION query block
         queries.append(base_query.format(
             source="E1_PRODUCTION.E1",
+            supplier_clause=supplier_clause,
             invoice_clause=invoice_clause,
             po_clause=po_clause,
             company_clause=e1_clause
@@ -102,7 +113,7 @@ class QueryBuilder:
         params.extend(e1_company_codes)
 
         final_query = " UNION ALL ".join(queries) + """
-            ORDER BY "Invoice Number", "Invoice Due Date" DESC;
+            ORDER BY "Invoice Due Date" DESC;
         """
 
         return final_query, params
