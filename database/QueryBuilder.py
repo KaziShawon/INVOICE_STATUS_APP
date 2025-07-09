@@ -160,6 +160,7 @@ class QueryBuilder:
 
         # WORLD_PRODUCTION query block
         queries.append(base_f4311.format(
+                po_clause=po_clause,
                 source="WORLD_PRODUCTION.WORLD",
                 company_placeholders=world_placeholders
             ))
@@ -168,6 +169,7 @@ class QueryBuilder:
 
         # E1_PRODUCTION query block
         queries.append(base_f4311.format(
+                po_clause=po_clause,
                 source="E1_PRODUCTION.E1",
                 company_placeholders=e1_placeholders
             ))
