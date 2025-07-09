@@ -59,7 +59,7 @@ class InvoiceHandler:
         self,
         invoice_numbers: list[str] | None = None,
         supplier_code: str | None = None,
-        po_number: str | None = None
+        po_number: list[str] | None = None
     ) -> tuple[pd.DataFrame, str]:
         # Attempt to fetch invoice data from F0411
         df = self._fetch_f0411(invoice_numbers, supplier_code, po_number)
