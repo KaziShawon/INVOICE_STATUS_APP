@@ -73,14 +73,9 @@ def main():
             st.write(st.session_state.email_content)
             return
         
-        
         invoices = output['invoice_number']
         ponumbers = output['po_number']
         suppliers = output['supplier_code']
-
-        print(f"invoices: {invoices}")
-        print(f"ponumbers: {ponumbers}")
-        print(f"suppliers: {suppliers}")
 
         if invoices ==  None and ponumbers == None and suppliers == None:
             st.warning("Please enter email body containing Invoice Numbers / PO Number / Supplier Code")
@@ -88,28 +83,8 @@ def main():
             st.write("Email content: ")
             st.write(st.session_state.email_content)
             return
-        # ---------------------------------------------------------------------------------------------------------------
-        if ponumbers != None or suppliers != None:
-            if ponumbers != None and suppliers != None:
-                if len(ponumbers) > 1 or len(suppliers) > 1:
-                    st.warning("Currently The Application Doesn't Support Multiple PO Numbers or Supplier Codes")
-                    return
-            else:
-                if ponumbers != None and suppliers == None:
-                    if len(ponumbers) > 1:
-                        st.warning("Currently The Application Doesn't Support Multiple PO Numbers")
-                        return
-                if ponumbers == None and suppliers != None:
-                    if len(suppliers) > 1:
-                        st.warning("Currently The Application Doesn't Support Multiple Supplier Codes")
-                        return
-        # ---------------------------------------------------------------------------------------------------------------
-        if ponumbers == None:
-            ponumbers = ""
-        if suppliers == None:
-            suppliers = ""
             
-        df, status = handler.get_invoice_status(invoices, ponumbers, suppliers)
+        df, status = handler.get_invoice_status(invoices, suppliers, ponumbers)
 
         st.session_state.result_df = df
         if isinstance(status, str):
