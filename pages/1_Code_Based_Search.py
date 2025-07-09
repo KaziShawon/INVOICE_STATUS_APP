@@ -64,14 +64,14 @@ def main():
             value=st.session_state.get("supplier_code", "")
         )
     else:
-        comma = st.text_input(
+        inv_comma = st.text_input(
             "Enter Invoice Numbers (comma separated):",
             placeholder="Ex. 1234, 5678, 9012",
             value=st.session_state.get("multi_invoices", "")
         )
-        po = st.text_input(
-            "Enter PO Number (Optional):",
-            placeholder="Ex. 9876",
+        po_comma = st.text_input(
+            "Enter PO Number (comma separated):",
+            placeholder="Ex. 9876, 6789, 8769, 6978",
             value=st.session_state.get("po_number", "")
         )
         supplier = st.text_input(
@@ -89,13 +89,30 @@ def main():
             if not (inv or po or supplier):
                 st.warning("Please fill in at least one field.")
                 return
+            if len(inv.strip().split(",")) > 1:
+                st.warning("Use Multi Invoice Status Search Mode to have comma separated invoices status")
+                return
+            if len(po.strip().split(",")) > 1:
+                st.warning("Use Multi Invoice Status Search Mode to have comma separated invoices status")
+                return
+            
             df, status = handler.get_invoice_status(inv.strip(), supplier.strip(), po.strip())
         else:
-            if not comma.strip():
-                st.warning("Enter at least one invoice #.")
+            if not inv_comma.strip() and not po_comma.strip():
+                st.warning("Kindly fill in at least one field between invoice and po number")
                 return
-            inv_list = [i.strip() for i in comma.split(",") if i.strip()]
-            df, status = handler.get_invoice_status(inv_list, supplier.strip(), po.strip())
+            
+            if inv_comma.strip():
+                inv_list = [i.strip() for i in inv_comma.split(",") if i.strip()]
+            else:
+                inv_list = None
+            
+            if po_comma.strip():
+                po_list = [p.strip() for p in po_comma.split(",") if p.strip()]
+            else:
+                po_list = None
+
+            df, status = handler.get_invoice_status(inv_list, supplier.strip(), po_list)
 
         st.session_state.result_df = df
         if isinstance(status, str):
