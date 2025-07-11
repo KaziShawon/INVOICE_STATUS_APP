@@ -2,6 +2,7 @@ openpyxl
 python-dotenv
 streamlit
 st-pages
+tabulate
 azure-identity
 azure-keyvault-secrets
 snowflake-snowpark-python
