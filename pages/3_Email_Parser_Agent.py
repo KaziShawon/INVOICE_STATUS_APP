@@ -1,5 +1,6 @@
 import os
 import sys
+import pandas as pd
 import streamlit as st
 from pathlib import Path
 from datetime import timedelta
@@ -37,11 +38,28 @@ def get_snowflake_connection():
         )
     return sf_conn
 
+def format_df_for_email(df: pd.DataFrame) -> str:
+    """
+    Take a pandas DataFrame and return a plain-text table
+    (README-style / Markdown-compatible) to embed in an email body.
+    """
+    if df.empty:
+        return "No invoice data found."
+    df = df[['Invoice Number', 'Invoice Status', 'Payment Date']]
+    # Use pandas to build a markdown table
+    md_table = df.to_markdown(index=False)
+    header = "Dear Concern,\n\nHere is the current status of your invoices:\n\n"
+    return header + md_table
+    
 def main():
     st.title("Email Parser Agent")
-    text = st.text_area(
+
+    st.session_state["result_df"] = pd.DataFrame
+
+    email_content = st.text_area(
         "Paste your email content:",
-        value=st.session_state.get("email_content", "")
+        value=st.session_state.get("email_content", ""),
+        height=280
     )
 
     # Initialize AzureOpenAI LLM Object
@@ -63,35 +81,36 @@ def main():
         qb = QueryBuilder()
         handler = InvoiceHandler(sf_conn, qb)
 
-        st.session_state.email_content = text
+        st.session_state.email_content = email_content
         # parser email
         output = parser.parse_email(email_body=st.session_state.email_content)
         print(f"\nParser Output: {output}\n")
-        if not output:
+        if not output or all(output.get(k) is None for k in ["invoice_number", "po_number", "supplier_code"]):
             st.warning("Please enter email body containing Invoice Numbers / PO Number / Supplier Code")
-            st.write("Email content: ")
-            st.write(st.session_state.email_content)
             return
         
         invoices = output['invoice_number']
         ponumbers = output['po_number']
         suppliers = output['supplier_code']
-
-        if invoices ==  None and ponumbers == None and suppliers == None:
-            st.warning("Please enter email body containing Invoice Numbers / PO Number / Supplier Code")
-            st.warning("If Email body is correct, Contact Admin !")
-            st.write("Email content: ")
-            st.write(st.session_state.email_content)
-            return
             
         df, status = handler.get_invoice_status(invoices, suppliers, ponumbers)
+        # Persist the DataFrame
+        if not df.empty:
+            st.session_state["result_df"] = df
 
-        st.session_state.result_df = df
         if isinstance(status, str):
             st.write(status)
-        if df is not None and not df.empty:
-            st.dataframe(df)
 
+        # Show raw DataFrame in UI
+        if not st.session_state["result_df"].empty:
+            st.dataframe(st.session_state["result_df"])
+
+        # --- Generate Email Response ---
+        if not st.session_state["result_df"].empty:
+            # Automatically build & show the reply whenever df is present
+            reply_body = format_df_for_email(st.session_state["result_df"])
+            st.header("Email Response", divider=True)
+            st.markdown(reply_body)
 
     if st.button("Refresh App"):
         for key in list(st.session_state.keys()):
