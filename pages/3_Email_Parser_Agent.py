@@ -1,0 +1,121 @@
+import os
+import sys
+import pandas as pd
+import streamlit as st
+from pathlib import Path
+from datetime import timedelta
+from dotenv import load_dotenv
+# 1) Find project root (two levels up if running from app_pages/)
+root = Path(__file__).resolve().parent.parent
+# 2) Ensure it’s first on sys.path
+sys.path.insert(0, str(root))
+
+from parser import ParserAgent
+from utils import GetCredentials
+from database.QueryBuilder import QueryBuilder
+from handlers.InvoiceHandler import InvoiceHandler
+from database.mod_SF_connection import SF_Connection
+
+from llama_index.llms.azure_openai import AzureOpenAI
+
+@st.cache_resource(ttl=timedelta(minutes=15))
+def get_snowflake_connection():
+    if sys.platform in ("win32", "darwin"):
+        load_dotenv(".env")
+        creds = st.secrets
+        sf_conn = SF_Connection(
+            database=creds["db"],
+            schema=creds["db_schema"],
+            warehouse=creds["db_warehouse"],
+            role=creds["db_role"]
+        )
+    else:
+        sf_conn = SF_Connection(
+            database=os.getenv("db"),
+            schema=os.getenv("db_schema"),
+            warehouse=os.getenv("db_warehouse"),
+            role=os.getenv("db_role")
+        )
+    return sf_conn
+
+def format_df_for_email(df: pd.DataFrame) -> str:
+    """
+    Take a pandas DataFrame and return a plain-text table
+    (README-style / Markdown-compatible) to embed in an email body.
+    """
+    if df.empty:
+        return "No invoice data found."
+    df = df[['Invoice Number', 'Invoice Status', 'Payment Date']]
+    # Use pandas to build a markdown table
+    md_table = df.to_markdown(index=False)
+    header = "Dear Concern,\n\nHere is the current status of your invoices:\n\n"
+    return header + md_table
+    
+def main():
+    st.title("Email Parser Agent")
+
+    st.session_state["result_df"] = pd.DataFrame
+
+    email_content = st.text_area(
+        "Paste your email content:",
+        value=st.session_state.get("email_content", ""),
+        height=280
+    )
+
+    # Initialize AzureOpenAI LLM Object
+    creds = GetCredentials(kvname=os.getenv('key_vault_name'))
+    AZURE_OPENAI_API_KEY = creds.get_openai_api_key()
+    llm = AzureOpenAI(
+        deployment_name=os.getenv("AZURE_OPENAI_DEPLOYMENT_NAME"),
+        api_key = AZURE_OPENAI_API_KEY,
+        azure_endpoint = os.getenv("AZURE_OPENAI_API_ENDPOINT"),
+        api_version = os.getenv("AZURE_OPENAI_API_VERSION"),
+        temperature=0.1
+    )
+
+    # Initialize Parser Agent
+    parser = ParserAgent(llm=llm)
+
+    if st.button("Check Invoice Status"):
+        sf_conn = get_snowflake_connection()
+        qb = QueryBuilder()
+        handler = InvoiceHandler(sf_conn, qb)
+
+        st.session_state.email_content = email_content
+        # parser email
+        output = parser.parse_email(email_body=st.session_state.email_content)
+        print(f"\nParser Output: {output}\n")
+        if not output or all(output.get(k) is None for k in ["invoice_number", "po_number", "supplier_code"]):
+            st.warning("Please enter email body containing Invoice Numbers / PO Number / Supplier Code")
+            return
+        
+        invoices = output['invoice_number']
+        ponumbers = output['po_number']
+        suppliers = output['supplier_code']
+            
+        df, status = handler.get_invoice_status(invoices, suppliers, ponumbers)
+        # Persist the DataFrame
+        if not df.empty:
+            st.session_state["result_df"] = df
+
+        if isinstance(status, str):
+            st.write(status)
+
+        # Show raw DataFrame in UI
+        if not st.session_state["result_df"].empty:
+            st.dataframe(st.session_state["result_df"])
+
+        # --- Generate Email Response ---
+        if not st.session_state["result_df"].empty:
+            # Automatically build & show the reply whenever df is present
+            reply_body = format_df_for_email(st.session_state["result_df"])
+            st.header("Email Response", divider=True)
+            st.markdown(reply_body)
+
+    if st.button("Refresh App"):
+        for key in list(st.session_state.keys()):
+            del st.session_state[key]
+        st.rerun()
+
+if __name__ == "__main__":
+    main()

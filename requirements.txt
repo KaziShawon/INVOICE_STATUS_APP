@@ -1,7 +1,15 @@
 openpyxl
 python-dotenv
 streamlit
+st-pages
+tabulate
 azure-identity
 azure-keyvault-secrets
 snowflake-snowpark-python
 snowflake-connector-python[pandas]
+
+llama-index-core
+llama-index-llms-openai
+llama-index-agent-openai
+llama-index-program-openai
+llama-index-llms-azure-openai

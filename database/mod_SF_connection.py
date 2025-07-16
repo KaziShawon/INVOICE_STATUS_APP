@@ -7,7 +7,6 @@ import base64
 import requests
 import snowflake
 import pandas as pd
-from dotenv import load_dotenv
 from snowflake.snowpark import Session
 from snowflake.connector import SnowflakeConnection
 from snowflake.connector.pandas_tools import write_pandas
@@ -40,7 +39,6 @@ class SF_Connection:
         creds = GetCredentials(kvname=os.getenv('key_vault_name'))
         account: str = "gildan.east-us-2.azure"
         okta_oauth_token_endpoint: str = os.getenv("OKTA_OAUTH_TOKEN_ENDPOINT", "") + "/" + os.getenv("SERIAL_NUMBER") + "/v1/token"
-        print(f"\n\n\t>> Okta Endpoint: {okta_oauth_token_endpoint}\n")
         scope: str = os.getenv("SCOPE", "")
         client_id, client_secret = creds.get_db_credentials()
         if not scope or not client_secret or not client_id or not okta_oauth_token_endpoint:

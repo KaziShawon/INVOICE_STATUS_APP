@@ -1,6 +1,8 @@
 class QueryBuilder:
+
     @staticmethod
-    def invoice_f0411_query(invoice_numbers=None, supplier_code=None, po_number=None):
+    def invoice_f0411_query(world_company_codes, e1_company_codes ,invoice_numbers=None, supplier_codes=None, po_numbers=None):
+        # Invoice number clause
         if invoice_numbers and isinstance(invoice_numbers, list):
             invoice_clause = "AND F0411.RPVINV IN (" + ", ".join(["%s"] * len(invoice_numbers)) + ")"
             invoice_params = invoice_numbers
@@ -8,7 +10,23 @@ class QueryBuilder:
             invoice_clause = "AND F0411.RPVINV LIKE %s"
             invoice_params = ['%' + (invoice_numbers or '') + '%']
 
-        query = f"""
+        # PO number clause
+        if po_numbers and isinstance(po_numbers, list):
+            po_clause = "F0411.RPPO IN (" + ", ".join(["%s"] * len(po_numbers)) + ")"
+            po_params = po_numbers
+        else:
+            po_clause = "F0411.RPPO LIKE %s"
+            po_params = ['%' + (po_numbers or '') + '%']
+
+        # Supplier code clause
+        if supplier_codes and isinstance(supplier_codes, list):
+            supplier_clause = "AND F0411.RPAN8 IN (" + ", ".join(["%s"] * len(supplier_codes)) + ")"
+            supplier_params = supplier_codes
+        else:
+            supplier_clause = "AND F0411.RPAN8 LIKE %s"
+            supplier_params = ['%' + (supplier_codes or '') + '%']
+
+        base_query = """
                 SELECT 
                     F0411.RPCO AS "Company", 
                     F0411.RPVINV AS "Invoice Number", 
@@ -25,18 +43,15 @@ class QueryBuilder:
                         ELSE 'Unknown status'
                     END AS "Invoice Status",
                     F0411.RPPO AS "PO Number",
-                    PD.RMDMTJ AS "Payment Date"
-                FROM WORLD_PRODUCTION.WORLD.F0411
-
-                -- Join to get business unit
-                INNER JOIN PRODUCTION.REPORTING.DIM_BUSINESS_UNIT_WORLD AS BU
-                    ON F0411.RPMCU = BU.NK_BUSINESS_UNIT  -- Matching business unit codes
+                    PD.RMDMTJ AS "Payment Date",
+                    F0411.RPDGJ AS "G/L Date"
+                FROM {source}.F0411
 
                 -- Existing joins for supplier and company names
-                LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS SUPPLIER_NAME 
+                LEFT JOIN {source}.F0101 AS SUPPLIER_NAME 
                     ON F0411.RPAN8 = SUPPLIER_NAME.ABAN8
 
-                LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS COMPANY_NAME 
+                LEFT JOIN {source}.F0101 AS COMPANY_NAME 
                     ON F0411.RPCO = LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0')
 
                 -- Existing join for payment details
@@ -47,8 +62,8 @@ class QueryBuilder:
                         F0414.RNDOC,
                         F0414.RNDCT,
                         F0414.RNSFX
-                    FROM WORLD_PRODUCTION.WORLD.F0413 AS F0413
-                    INNER JOIN WORLD_PRODUCTION.WORLD.F0414 AS F0414
+                    FROM {source}.F0413 AS F0413
+                    INNER JOIN {source}.F0414 AS F0414
                         ON F0414.RNPYID = F0413.RMPYID
                 ) AS PD
                     ON F0411.RPDOC = PD.RNDOC
@@ -57,31 +72,68 @@ class QueryBuilder:
 
                 -- Filters
                 WHERE
-                -- Filter only for Honduras (HN)
-                BU.COUNTRY_CODE = 'HN'
-                AND F0411.RPPO LIKE %s
-                AND F0411.RPAN8 LIKE %s
-                {invoice_clause}
-                AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
-
-                -- Sorting
-                ORDER BY F0411.RPVINV, F0411.RPDDJ DESC;
+                    {po_clause}
+                    {supplier_clause}
+                    {invoice_clause}
+                    {company_clause}
+                    AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
         """
         
-        params = [
-            '%' + po_number + '%',
-            '%' + (supplier_code or '') + '%'
-        ] + invoice_params
+        # Base params for PO and supplier
+        base_params = []
+        base_params.extend(po_params)
+        base_params.extend(supplier_params)
+        # Prepare Clauses for World and E1 codes
+        world_clause = "AND F0411.RPCO IN (" + ", ".join(["%s"]*len(world_company_codes)) + ")"
+        e1_clause = "AND F0411.RPCO IN (" + ", ".join(["%s"]*len(e1_company_codes)) + ")"
         
-        return query, params
+        queries = []
+        params = []
+
+        # WORLD_PRODUCTION query block
+        queries.append(base_query.format(
+            source="WORLD_PRODUCTION.WORLD",
+            supplier_clause=supplier_clause,
+            invoice_clause=invoice_clause,
+            po_clause=po_clause,
+            company_clause=world_clause
+        ))
+        params.extend(base_params + invoice_params + world_company_codes)
+
+        # E1_PRODUCTION query block
+        queries.append(base_query.format(
+            source="E1_PRODUCTION.E1",
+            supplier_clause=supplier_clause,
+            invoice_clause=invoice_clause,
+            po_clause=po_clause,
+            company_clause=e1_clause
+        ))
+        params.extend(base_params)
+        params.extend(invoice_params)
+        params.extend(e1_company_codes)
+
+        final_query = " UNION ALL ".join(queries) + """
+            ORDER BY "Invoice Due Date" DESC;
+        """
+
+        return final_query, params
     
     @staticmethod
-    def invoice_f4311_query(po_number):
-        query = """
+    def invoice_f4311_query(world_company_codes, e1_company_codes, po_number=None):
+        # PO Number Clause
+        if po_number and isinstance(po_number, list):
+            po_clause = "F4311.PDDOCO IN (" + ", ".join(["%s"] * len(po_number)) + ")"
+            po_params = po_number
+        else:
+            po_clause = "F4311.PDDOCO LIKE %s"
+            po_params = ['%' + (po_number or '') + '%']
+
+        base_f4311 = """
             SELECT
                 F4311.PDCO AS "Company",
                 F4311.PDDCTO AS "PO Type",
                 F4311.PDDOCO AS "PO Number",
+                CONCAT_WS(' ', COALESCE(F4311.PDDSC1, ''), COALESCE(F4311.PDDSC2, '')) AS "PO Description",
                 CASE 
                     WHEN PDLTTR = 220 AND PDNXTR = 240 THEN '(Pending first approval) — The order is open'
                     WHEN PDLTTR = 220 AND PDNXTR = 280 THEN '(Pending approval) – The order is open'
@@ -102,18 +154,45 @@ class QueryBuilder:
                     WHEN PDLTTR = 999 AND PDNXTR IN (230, 280, 380, 980) THEN '(Reversed order) — The order remains open'
                     ELSE 'Unknown Status'
                 END AS "Invoice Status"
-            FROM world_production.world.F4311 AS F4311
-            INNER JOIN PRODUCTION.REPORTING.DIM_BUSINESS_UNIT_WORLD AS BU
-                ON F4311.PDMCU = BU.NK_BUSINESS_UNIT
-            WHERE BU.COUNTRY_CODE = 'HN'
-            AND F4311.PDDOCO LIKE %s;
+            FROM WORLD_PRODUCTION.WORLD.F4311 AS F4311
+            WHERE {po_clause}
+                AND EXISTS (
+                    SELECT 1
+                    FROM {source}.F0411 AS F0411
+                    WHERE F0411.RPCO IN ({company_placeholders})
+                )  
         """
-        params = ('%' + po_number + '%')
+        # Build placeholders for company code lists
+        world_placeholders = ", ".join(["%s"] * len(world_company_codes))
+        e1_placeholders    = ", ".join(["%s"] * len(e1_company_codes))
 
-        return query, params
+        queries = []
+        params = []
+
+        # WORLD_PRODUCTION query block
+        queries.append(base_f4311.format(
+                po_clause=po_clause,
+                source="WORLD_PRODUCTION.WORLD",
+                company_placeholders=world_placeholders
+            ))
+        params.extend(po_params)
+        params.extend(world_company_codes)
+
+        # E1_PRODUCTION query block
+        queries.append(base_f4311.format(
+                po_clause=po_clause,
+                source="E1_PRODUCTION.E1",
+                company_placeholders=e1_placeholders
+            ))
+        params.extend(po_params)
+        params.extend(e1_company_codes)
+
+        final_query = " UNION ALL ".join(queries) + ";"
+
+        return final_query, params
     
     @staticmethod
-    def invoice_supplier_query(supplier_name, supp_po_number=None):
+    def invoice_supplier_query(world_company_codes, e1_company_codes , supplier_name, supp_po_number=None):
         query = """
             SELECT *
             FROM (
@@ -130,20 +209,35 @@ class QueryBuilder:
                         WHEN F0411.RPPST = '#' THEN 'In payment process'
                         ELSE 'Unknown status'
                     END AS "Invoice Status",
-                    F0411.RPPO AS "PO Number"
+                    F0411.RPPO AS "PO Number",
+                    PD.RMDMTJ AS "Payment Date",
+                    F0411.RPDGJ AS "G/L Date"
                 FROM WORLD_PRODUCTION.WORLD.F0411 AS F0411
 
-                -- Join to DIM_BUSINESS_UNIT_WORLD to get country code
-                INNER JOIN PRODUCTION.REPORTING.DIM_BUSINESS_UNIT_WORLD AS BU
-                    ON F0411.RPMCU = BU.NK_BUSINESS_UNIT  -- Matching business unit codes
                 LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS SUPPLIER_NAME 
                     ON SUPPLIER_NAME.ABAN8 = F0411.RPAN8
                 LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS COMPANY_NAME 
                     ON LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0') = F0411.RPCO
+
+                -- Existing join for payment details
+                LEFT JOIN (
+                    SELECT 
+                        F0413.RMPYID,
+                        F0413.RMDMTJ,
+                        F0414.RNDOC,
+                        F0414.RNDCT,
+                        F0414.RNSFX
+                    FROM WORLD_PRODUCTION.WORLD.F0413 AS F0413
+                    INNER JOIN WORLD_PRODUCTION.WORLD.F0414 AS F0414
+                        ON F0414.RNPYID = F0413.RMPYID
+                ) AS PD
+                    ON F0411.RPDOC = PD.RNDOC
+                    AND F0411.RPDCT = PD.RNDCT
+                    AND F0411.RPSFX = PD.RNSFX
+
                 WHERE 
-                    -- Filter only for Honduras (HN)
-                    BU.COUNTRY_CODE = 'HN'
-                    AND SUPPLIER_NAME.ABALPH ILIKE %s
+                    SUPPLIER_NAME.ABALPH ILIKE %s
+                    {world_company_clause}
                     AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
                     AND (%s = '' OR RPPO ILIKE %s)
 
@@ -162,21 +256,35 @@ class QueryBuilder:
                         WHEN F0411.RPPST = '#' THEN 'In payment process'
                         ELSE 'Unknown status'
                     END AS "Invoice Status",
-                    F0411.RPPO AS "PO Number"
+                    F0411.RPPO AS "PO Number",
+                    PD.RMDMTJ AS "Payment Date",
+                    F0411.RPDGJ AS "G/L Date"
                 FROM E1_PRODUCTION.E1.F0411 AS F0411
-
-                -- Join to DIM_BUSINESS_UNIT_WORLD to get country code
-                INNER JOIN PRODUCTION.REPORTING.DIM_BUSINESS_UNIT_WORLD AS BU
-                    ON F0411.RPMCU = BU.NK_BUSINESS_UNIT  -- Matching business unit codes
 
                 LEFT JOIN E1_PRODUCTION.E1.F0101 AS SUPPLIER_NAME 
                     ON SUPPLIER_NAME.ABAN8 = F0411.RPAN8
                 LEFT JOIN E1_PRODUCTION.E1.F0101 AS COMPANY_NAME 
                     ON LPAD(CAST(COMPANY_NAME.ABAN8 AS VARCHAR), 5, '0') = F0411.RPCO
+
+                -- Existing join for payment details
+                LEFT JOIN (
+                    SELECT 
+                        F0413.RMPYID,
+                        F0413.RMDMTJ,
+                        F0414.RNDOC,
+                        F0414.RNDCT,
+                        F0414.RNSFX
+                    FROM E1_PRODUCTION.E1.F0413 AS F0413
+                    INNER JOIN E1_PRODUCTION.E1.F0414 AS F0414
+                        ON F0414.RNPYID = F0413.RMPYID
+                ) AS PD
+                    ON F0411.RPDOC = PD.RNDOC
+                    AND F0411.RPDCT = PD.RNDCT
+                    AND F0411.RPSFX = PD.RNSFX
+
                 WHERE 
-                    -- Filter only for Honduras (HN)
-                    BU.COUNTRY_CODE = 'HN'
-                    AND SUPPLIER_NAME.ABALPH ILIKE %s
+                    SUPPLIER_NAME.ABALPH ILIKE %s
+                    {e1_company_clause}
                     AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
                     AND (%s = '' OR RPPO ILIKE %s)
             ) AS combined_results
@@ -185,21 +293,39 @@ class QueryBuilder:
             ORDER BY "Invoice Number", "Invoice Due Date" DESC;
         """
 
+        # Prepare Clauses for World and E1 codes
+        world_clause = "AND F0411.RPCO IN (" + ", ".join(["%s"] * len(world_company_codes)) + ")"
+        e1_clause = "AND F0411.RPCO IN (" + ", ".join(["%s"] * len(e1_company_codes)) + ")"
+
+        # Format the query with company codes
+        query = query.format(
+            world_company_clause=world_clause,
+            e1_company_clause = e1_clause
+        )
+
         # Clean the supplier name to handle spaces and convert it to upper case for case-insensitive matching
         supplier_name_clean = supplier_name.replace(' ', '%')
         supplier_name_param = '%' + supplier_name_clean.upper() + '%'
         # Handle the purchase order filter: if supp_po_number is empty, use an empty string
         po_param = supp_po_number or ''
-        po_ilike_param = '%' + (supp_po_number or '') + '%'
+        po_ilike_param = '%' + po_param + '%'
 
-        # Construct the parameter tuple for the union query (six placeholders)
-        params = (
-            supplier_name_param,  # For first query supplier name filter
-            po_param,             # For first query PO empty check
-            po_ilike_param,       # For first query PO ILIKE comparison
-            supplier_name_param,  # For second query supplier name filter
-            po_param,             # For second query PO empty check
-            po_ilike_param        # For second query PO ILIKE comparison
-        )
+        # Build params list for both union blocks
+        params = []
+        # WORLD_PRODUCTION block parameters
+        params.extend([
+            supplier_name_param,   # SUPPLIER_NAME.ABALPH ILIKE
+            *world_company_codes,  # company codes filter
+            po_param,
+            po_ilike_param         # F0411.RPPO ILIKE %s
+        ])
+
+        # E1_PRODUCTION block parameters
+        params.extend([
+            supplier_name_param,   # SUPPLIER_NAME.ABALPH ILIKE
+            *e1_company_codes,     # company codes filter
+            po_param,
+            po_ilike_param         # F0411.RPPO ILIKE %s
+        ])
 
         return query, params
