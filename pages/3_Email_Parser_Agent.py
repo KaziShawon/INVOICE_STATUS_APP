@@ -21,7 +21,7 @@ from llama_index.llms.azure_openai import AzureOpenAI
 @st.cache_resource(ttl=timedelta(minutes=15))
 def get_snowflake_connection():
     if sys.platform in ("win32", "darwin"):
-        load_dotenv(".env")
+        load_dotenv(os.path.join(str(root), '.env'))
         creds = st.secrets
         sf_conn = SF_Connection(
             database=creds["db"],
@@ -43,12 +43,21 @@ def format_df_for_email(df: pd.DataFrame) -> str:
     Take a pandas DataFrame and return a plain-text table
     (README-style / Markdown-compatible) to embed in an email body.
     """
+    fallback = False
     if df.empty:
         return "No invoice data found."
-    df = df[['Invoice Number', 'Invoice Status', 'Payment Date']]
+    if set(['Invoice Number']).issubset(df.columns.tolist()):
+        df = df[['Invoice Number', 'Invoice Status', 'Payment Date']]
+    elif set(['PO Number']).issubset(df.columns.tolist()):
+        df = df[['PO Number', 'Invoice Status']]
+        fallback = True
     # Use pandas to build a markdown table
     md_table = df.to_markdown(index=False)
-    header = "Dear Concern,\n\nHere is the current status of your invoices:\n\n"
+    if fallback:
+        header = "Dear Concern,\n\nHere is the current status of your invoices, the payment date is not available yet:\n\n"
+    else:
+        header = "Dear Concern,\n\nHere is the current status of your invoices:\n\n"
+
     return header + md_table
     
 def main():
