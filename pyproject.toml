@@ -1,5 +1,5 @@
 [tool.poetry]
-name = "account-payable-automation"
+name = "AP_Invoice_Agent"
 version = "0.1.0"
 description = ""
 authors = ["Kazi Saiful Islam Shawon <ksshawon@gildan.com>"]
