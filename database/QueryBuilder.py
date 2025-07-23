@@ -12,8 +12,9 @@ class QueryBuilder:
 
         # PO number clause
         if po_numbers and isinstance(po_numbers, list):
-            po_clause = "F0411.RPPO IN (" + ", ".join(["%s"] * len(po_numbers)) + ")"
-            po_params = po_numbers
+            po_patterns = [f"%{num}%" for num in po_numbers]
+            po_clause = "F0411.RPPO LIKE ANY (" + ", ".join(["%s"] * len(po_patterns)) + ")"
+            po_params = po_patterns
         else:
             po_clause = "F0411.RPPO LIKE %s"
             po_params = ['%' + (po_numbers or '') + '%']
@@ -122,8 +123,9 @@ class QueryBuilder:
     def invoice_f4311_query(world_company_codes, e1_company_codes, po_number=None):
         # PO Number Clause
         if po_number and isinstance(po_number, list):
-            po_clause = "F4311.PDDOCO IN (" + ", ".join(["%s"] * len(po_number)) + ")"
-            po_params = po_number
+            po_patterns = [f"%{num}%" for num in po_number]
+            po_clause = "F4311.PDDOCO LIKE ANY (" + ", ".join(["%s"] * len(po_patterns)) + ")"
+            po_params = po_patterns
         else:
             po_clause = "F4311.PDDOCO LIKE %s"
             po_params = ['%' + (po_number or '') + '%']

@@ -20,7 +20,7 @@ from handlers.InvoiceHandler import InvoiceHandler
 @st.cache_resource(ttl=timedelta(minutes=15))
 def get_snowflake_connection():
     if sys.platform in ("win32", "darwin"):
-        load_dotenv(".env")
+        load_dotenv(os.path.join(str(root), ".env"))
         creds = st.secrets
         sf_conn = SF_Connection(
             database=creds["db"],

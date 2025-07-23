@@ -1,12 +1,18 @@
 import os
 import sys
+from pathlib import Path
 from azure.core.exceptions import AzureError
 from azure.keyvault.secrets import SecretClient
 from azure.identity import DefaultAzureCredential
 
+# 1) Find project root (two levels up if running from app_pages/)
+root = Path(__file__).resolve().parent.parent
+# 2) Ensure it’s first on sys.path
+sys.path.insert(0, str(root))
+
 if sys.platform == 'win32' or sys.platform == 'darwin':
     from dotenv import load_dotenv
-    load_dotenv(r"C:\Users\ksshawon\Work-Repo\Account_Payable_Automation\.env")
+    load_dotenv(os.path.join(str(root), '.env'))
     
 class GetCredentials:
     def __init__(self, kvname: str):
