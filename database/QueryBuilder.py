@@ -238,7 +238,10 @@ class QueryBuilder:
                     AND F0411.RPSFX = PD.RNSFX
 
                 WHERE 
-                    SUPPLIER_NAME.ABALPH ILIKE %s
+                    JAROWINKLER_SIMILARITY(
+                        REGEXP_REPLACE(UPPER(SUPPLIER_NAME.ABALPH), '[^A-Z0-9]', ''),
+                        REGEXP_REPLACE(UPPER(%s), '[^A-Z0-9]', '')
+                    ) >= 80
                     {world_company_clause}
                     AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
                     AND (%s = '' OR RPPO ILIKE %s)
@@ -285,7 +288,10 @@ class QueryBuilder:
                     AND F0411.RPSFX = PD.RNSFX
 
                 WHERE 
-                    SUPPLIER_NAME.ABALPH ILIKE %s
+                    JAROWINKLER_SIMILARITY(
+                        REGEXP_REPLACE(UPPER(SUPPLIER_NAME.ABALPH), '[^A-Z0-9]', ''),
+                        REGEXP_REPLACE(UPPER(%s), '[^A-Z0-9]', '')
+                    ) >= 80
                     {e1_company_clause}
                     AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
                     AND (%s = '' OR RPPO ILIKE %s)
