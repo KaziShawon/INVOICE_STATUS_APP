@@ -16,7 +16,6 @@ from database.mod_SF_connection import SF_Connection
 from database.QueryBuilder import QueryBuilder
 from handlers.InvoiceHandler import InvoiceHandler
 
-
 @st.cache_resource(ttl=timedelta(minutes=15))
 def get_snowflake_connection():
     if sys.platform in ("win32", "darwin"):
@@ -40,79 +39,52 @@ def get_snowflake_connection():
 def main():
     st.title("Code-Based Invoice Search")
 
-    if "invoice_search_type" not in st.session_state:
-        st.session_state.invoice_search_type = "Single Invoice Status"
-    st.session_state.invoice_search_type = st.radio(
-        "Search Mode",
-        ["Single Invoice Status", "Multi Invoice Status"]
+    if "filter_code_search" not in st.session_state:
+        st.session_state.filter_code_search = False
+
+    inv_comma = st.text_input(
+        "Enter Invoice Numbers (single or comma separated):",
+        placeholder="Ex. 1234 OR 5678, 9012, 9867",
+        value=st.session_state.get("multi_invoices", "")
+    )
+    po_comma = st.text_input(
+        "Enter PO Number (single or comma separated):",
+        placeholder="Ex. 1320 OR 6789, 8769, 6978",
+        value=st.session_state.get("po_number", "")
+    )
+    supplier = st.text_input(
+        "Enter Supplier Code (single or comma separated):",
+        placeholder="Ex. 5678 OR 8597, 3479",
+        value=st.session_state.get("supplier_code", "")
     )
 
-    if st.session_state.invoice_search_type == "Single Invoice Status":
-        inv = st.text_input(
-            "Enter Invoice Number:",
-            placeholder="Ex. 1234",
-            value=st.session_state.get("invoice_number", "")
-        )
-        po = st.text_input(
-            "Enter PO Number:",
-            placeholder="Ex. 9876",
-            value=st.session_state.get("po_number", "")
-        )
-        supplier = st.text_input(
-            "Enter Supplier Code:",
-            placeholder="Ex. 5678",
-            value=st.session_state.get("supplier_code", "")
-        )
-    else:
-        inv_comma = st.text_input(
-            "Enter Invoice Numbers (comma separated):",
-            placeholder="Ex. 1234, 5678, 9012",
-            value=st.session_state.get("multi_invoices", "")
-        )
-        po_comma = st.text_input(
-            "Enter PO Number (comma separated):",
-            placeholder="Ex. 9876, 6789, 8769, 6978",
-            value=st.session_state.get("po_number", "")
-        )
-        supplier = st.text_input(
-            "Enter Supplier Code (Optional):",
-            placeholder="Ex. 5678",
-            value=st.session_state.get("supplier_code", "")
-        )
-
     if st.button("Check Invoice Status"):
+        st.session_state.filter_code_search = True
+
         sf_conn = get_snowflake_connection()
         qb = QueryBuilder()
         handler = InvoiceHandler(sf_conn, qb)
 
-        if st.session_state.invoice_search_type == "Single Invoice Status":
-            if not (inv or po or supplier):
-                st.warning("Please fill in at least one field.")
-                return
-            if len(inv.strip().split(",")) > 1:
-                st.warning("Use Multi Invoice Status Search Mode to have comma separated invoices status")
-                return
-            if len(po.strip().split(",")) > 1:
-                st.warning("Use Multi Invoice Status Search Mode to have comma separated invoices status")
-                return
-            
-            df, status = handler.get_invoice_status(inv.strip(), supplier.strip(), po.strip())
+        if inv_comma.strip():
+            inv_list = [i.strip() for i in inv_comma.split(",") if i.strip()]
         else:
-            if not inv_comma.strip() and not po_comma.strip():
-                st.warning("Kindly fill in at least one field between invoice and po number")
-                return
-            
-            if inv_comma.strip():
-                inv_list = [i.strip() for i in inv_comma.split(",") if i.strip()]
-            else:
-                inv_list = None
-            
-            if po_comma.strip():
-                po_list = [p.strip() for p in po_comma.split(",") if p.strip()]
-            else:
-                po_list = None
+            inv_list = None
+        
+        if po_comma.strip():
+            po_list = [p.strip() for p in po_comma.split(",") if p.strip()]
+        else:
+            po_list = None
 
-            df, status = handler.get_invoice_status(inv_list, supplier.strip(), po_list)
+        if supplier.strip():
+            supp_list = [s.strip() for s in supplier.split(",") if s.strip()]
+        else:
+            supp_list = None
+
+        if not inv_list and not po_list and not supp_list:
+            st.warning("Kindly fill in at least one field from above")
+            return
+
+        df, status = handler.get_invoice_status(inv_list, supp_list, po_list)
 
         st.session_state.result_df = df
         if isinstance(status, str):
@@ -120,14 +92,15 @@ def main():
         if df is not None and not df.empty:
             st.dataframe(df)
 
-        # Company filter
-        if df is not None and not df.empty:
-            st.subheader("Filter by Gildan's Company")
-            if st.checkbox("Enable Filter"):
-                opts = df["Gildan's Company Name"].unique().tolist()
-                sel = st.multiselect("Choose company", opts)
-                if sel:
-                    st.dataframe(df[df["Gildan's Company Name"].isin(sel)])
+    # Company filter
+    if st.session_state.filter_code_search:
+        fil_df = st.session_state.result_df
+        st.subheader("Filter by Gildan's Company")
+        if st.checkbox("Enable Filter"):
+            opts = fil_df["Gildan's Company Name"].unique().tolist()
+            sel = st.multiselect("Choose company", opts)
+            if sel:
+                st.dataframe(fil_df[fil_df["Gildan's Company Name"].isin(sel)])
 
     if st.button("Refresh App"):
         for key in list(st.session_state.keys()):
