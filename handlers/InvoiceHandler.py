@@ -17,7 +17,7 @@ class StatusTextGenerator:
     ) -> str:
         # Handle multiple invoices
         if len(unique_numbers) > 1:
-            return "Final Payment Status Cannot be Provided to Multiple Invoices."
+            return "Payment Status For Multiple Invoices Is Shown Below"
 
         invoice = unique_numbers[0]
         status_set = set(statuses)
@@ -25,14 +25,14 @@ class StatusTextGenerator:
         # Mixed statuses: could be partially paid or still in process
         if len(status_set) > 1:
             if any(InvoiceStatus.PARTIALLY_PAID_KEYWORD in s.lower() for s in statuses):
-                return f"Payment Status for Invoice: {invoice} is: Partially Paid."
-            return f"Payment Status for Invoice: {invoice} is: Still In Process."
+                return f"Payment Status for the Invoice: {invoice} is: Partially Paid."
+            return f"Payment Status for the Invoice: {invoice} is: Still In Process."
 
         # Single consistent status: either fully paid or still in process
         current_status = next(iter(status_set)).lower()
         if current_status == InvoiceStatus.FULLY_PAID:
-            return f"Payment Status for Invoice: {invoice} is: Fully Paid."
-        return f"Payment Status for Invoice: {invoice} is: Still In Process."
+            return f"Payment Status for the Invoice: {invoice} is: Fully Paid."
+        return f"Payment Status for the Invoice: {invoice} is: Still In Process."
 
     @staticmethod
     def for_po(
