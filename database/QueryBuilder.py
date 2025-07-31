@@ -78,6 +78,7 @@ class QueryBuilder:
                     {invoice_clause}
                     {company_clause}
                     AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
+                    AND NOT ENDSWITH(F0411.RPVINV, '-R')
         """
         
         # Base params for PO and supplier
@@ -245,6 +246,7 @@ class QueryBuilder:
                     {world_company_clause}
                     AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
                     AND (%s = '' OR RPPO ILIKE %s)
+                    AND NOT ENDSWITH(F0411.RPVINV, '-R')
 
                 UNION
 
@@ -295,6 +297,7 @@ class QueryBuilder:
                     {e1_company_clause}
                     AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
                     AND (%s = '' OR RPPO ILIKE %s)
+                    AND NOT ENDSWITH(F0411.RPVINV, '-R')
             ) AS combined_results
 
             -- Final sorting
