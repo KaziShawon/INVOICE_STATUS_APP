@@ -13,3 +13,7 @@ llama-index-llms-openai
 llama-index-agent-openai
 llama-index-program-openai
 llama-index-llms-azure-openai
+
+tiktoken
+psycopg2
+azure-monitor-opentelemetry
