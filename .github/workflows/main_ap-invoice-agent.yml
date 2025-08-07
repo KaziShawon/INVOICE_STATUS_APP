@@ -10,7 +10,6 @@ on:
       - closed
     branches:
       - main
-      - multi_page_with_parser_agent
     paths:
       - '**.py' # Trigger Workflow for any python script changes
       - '**agent.yml'
