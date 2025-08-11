@@ -131,8 +131,6 @@ def main():
 
         st.session_state.result_df = df
 
-        print(f"\n\nDataframe:\n\n{df}")
-
         if isinstance(status, str):
             st.write(status)
         if df is not None and not df.empty:
