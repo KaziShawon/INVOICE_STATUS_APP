@@ -114,21 +114,19 @@ def main():
         # Record start time
         start_time = time.time()
         # Start a parent span for the overall search operation
+        sf_conn = get_snowflake_connection()
+        qb = QueryBuilder()
+        handler = InvoiceHandler(sf_conn, qb)
+
+        st.session_state.email_content = email_content
+        # parser email action
+        output, log_id, timings, tokens = parser.parse_email(email_body=st.session_state.email_content)
+        print(f"\nParser Output: {output}\n")
+        if not output or all(output.get(k) is None for k in ["invoice_number", "po_number", "supplier_code"]):
+            st.warning("Please enter email body containing Invoice Numbers / PO Number / Supplier Code")
+            return
+
         with tracer.start_as_current_span("EmailParserAgent") as span:
-
-            sf_conn = get_snowflake_connection()
-            qb = QueryBuilder()
-            handler = InvoiceHandler(sf_conn, qb)
-
-
-            st.session_state.email_content = email_content
-            # parser email action
-            output, log_id, timings, tokens = parser.parse_email(email_body=st.session_state.email_content)
-            print(f"\nParser Output: {output}\n")
-            if not output or all(output.get(k) is None for k in ["invoice_number", "po_number", "supplier_code"]):
-                st.warning("Please enter email body containing Invoice Numbers / PO Number / Supplier Code")
-                return
-            
             invoices = output['invoice_number']
             ponumbers = output['po_number']
             suppliers = output['supplier_code']
@@ -147,6 +145,7 @@ def main():
             # Increment the counter by the number of rows returned (or 1 if none)
             count = df.shape[0] if df is not None and not df.empty else 1
             search_counter.add(count)
+
         # Persist the DataFrame
         if not df.empty:
             st.session_state["result_df"] = df
