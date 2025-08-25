@@ -1,22 +1,30 @@
 import os
 import sys
+import time
 import pandas as pd
 import streamlit as st
 from pathlib import Path
 from datetime import timedelta
 from dotenv import load_dotenv
+
+from opentelemetry import trace, metrics
+from azure.monitor.opentelemetry import configure_azure_monitor
+
 # 1) Find project root (two levels up if running from app_pages/)
 root = Path(__file__).resolve().parent.parent
 # 2) Ensure it’s first on sys.path
 sys.path.insert(0, str(root))
 
 from parser import ParserAgent
-from utils import GetCredentials
 from database.QueryBuilder import QueryBuilder
+from utils import GetCredentials, OTelConfigurator
 from handlers.InvoiceHandler import InvoiceHandler
 from database.mod_SF_connection import SF_Connection
 
 from llama_index.llms.azure_openai import AzureOpenAI
+
+# bootstrap OTEL with page‐specific instance_id
+OTelConfigurator.init("email_parser_agent")
 
 @st.cache_resource(ttl=timedelta(minutes=15))
 def get_snowflake_connection():
@@ -38,7 +46,7 @@ def get_snowflake_connection():
         )
     return sf_conn
 
-def format_df_for_email(df: pd.DataFrame) -> str:
+def format_df_for_email(df: pd.DataFrame, language: str) -> str:
     """
     Take a pandas DataFrame and return a plain-text table
     (README-style / Markdown-compatible) to embed in an email body.
@@ -51,19 +59,45 @@ def format_df_for_email(df: pd.DataFrame) -> str:
     elif set(['PO Number']).issubset(df.columns.tolist()):
         df = df[['PO Number', 'Invoice Status']]
         fallback = True
-    # Use pandas to build a markdown table
-    md_table = df.to_markdown(index=False)
-    if fallback:
-        header = "Dear Concern,\n\nHere is the current status of your invoices, the payment date is not available yet:\n\n"
+
+    if language == 'english' or language == 'unknown':
+        if fallback:
+            header = "Dear Concern,\n\nHere is the current status of your invoices, the payment date is not available yet:\n\n"
+        else:
+            header = "Dear Concern,\n\nHere is the current status of your invoices:\n\n"
+        md_table = df.to_markdown(index=False)
     else:
-        header = "Dear Concern,\n\nHere is the current status of your invoices:\n\n"
+        if fallback:
+            header = "Estimado cliente,\n\nAquí se muestra el estado actual de sus facturas; la fecha de pago aún no está disponible:\n\n"
+        else:
+            header = "Estimado cliente,\n\nAquí se muestra el estado actual de sus facturas:\n\n"
+
+        df.rename(columns={'Invoice Number': 'Número de Factura', 'Invoice Status': 'Estado de la Factura', 'Payment Date':'Fecha de Pago'}, inplace=True)
+        md_table = df.to_markdown(index=False)
 
     return header + md_table
     
 def main():
     st.title("Email Parser Agent")
 
-    st.session_state["result_df"] = pd.DataFrame
+    # Get global tracer for spans
+    tracer = trace.get_tracer(__name__)
+    # Get global meter for metrics instruments
+    meter = metrics.get_meter(__name__)
+
+    # Count how many code‐search requests were made
+    search_counter = meter.create_counter(
+        name="parser_agent.count",
+        description="Number of Email Parser Search operations"
+    )
+
+    # Measure duration of each search in milliseconds
+    duration_histogram = meter.create_histogram(
+        name="parser_agent.duration_ms",
+        description="Duration of Email Parser Search in milliseconds"
+    )
+
+    st.session_state["result_df"] = pd.DataFrame()
 
     email_content = st.text_area(
         "Paste your email content:",
@@ -86,25 +120,45 @@ def main():
     parser = ParserAgent(llm=llm)
 
     if st.button("Check Invoice Status"):
+        # Record start time
+        start_time = time.time()
+        # Start a parent span for the overall search operation
         sf_conn = get_snowflake_connection()
         qb = QueryBuilder()
         handler = InvoiceHandler(sf_conn, qb)
 
         st.session_state.email_content = email_content
-        # parser email
-        output = parser.parse_email(email_body=st.session_state.email_content)
-        print(f"\nParser Output: {output}\n")
+        # parser email action
+        output, log_id, timings, tokens = parser.parse_email(email_body=st.session_state.email_content)
+        # print(f"\n\nParser Output: {output}\n\n")
         if not output or all(output.get(k) is None for k in ["invoice_number", "po_number", "supplier_code"]):
             st.warning("Please enter email body containing Invoice Numbers / PO Number / Supplier Code")
             return
-        
-        invoices = output['invoice_number']
-        ponumbers = output['po_number']
-        suppliers = output['supplier_code']
-            
-        df, status = handler.get_invoice_status(invoices, suppliers, ponumbers)
+
+        with tracer.start_as_current_span("EmailParserAgent") as span:
+            invoices = output['invoice_number']
+            ponumbers = output['po_number']
+            suppliers = output['supplier_code']
+            language = output["language"]
+
+            # Attach the filter criteria as attributes
+            span.set_attribute("invoices", invoices or [])
+            span.set_attribute("po_numbers", ponumbers or [])
+            span.set_attribute("supplier_codes", suppliers or [])
+                
+            df, status = handler.get_invoice_status(invoices, suppliers, ponumbers)
+
+            # Measure and record duration
+            elapsed_ms = (time.time() - start_time) * 1000
+            duration_histogram.record(elapsed_ms)
+
+            # Increment the counter by the number of rows returned (or 1 if none)
+            count = df.shape[0] if df is not None and not df.empty else 1
+            search_counter.add(count)
+
         # Persist the DataFrame
         if not df.empty:
+            st.session_state["language"] = language
             st.session_state["result_df"] = df
 
         if isinstance(status, str):
@@ -113,13 +167,12 @@ def main():
         # Show raw DataFrame in UI
         if not st.session_state["result_df"].empty:
             st.dataframe(st.session_state["result_df"])
-
-        # --- Generate Email Response ---
-        if not st.session_state["result_df"].empty:
             # Automatically build & show the reply whenever df is present
-            reply_body = format_df_for_email(st.session_state["result_df"])
+            reply_body = format_df_for_email(st.session_state["result_df"], st.session_state["language"])
             st.header("Email Response", divider=True)
             st.markdown(reply_body)
+
+        sf_conn.log_to_SF(log_id, st.session_state.email_content, reply_body, output, timings, tokens)
 
     if st.button("Refresh App"):
         for key in list(st.session_state.keys()):

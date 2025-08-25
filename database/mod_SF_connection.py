@@ -3,6 +3,8 @@ The aim of this module is to set up the connections to SF and SQL servers (and t
 '''
 import os
 import sys
+import json
+import time
 import base64
 import requests
 import snowflake
@@ -188,6 +190,40 @@ class SF_Connection:
             print(f"Successfully inserted {nrows} rows into {table_name}.")
         else:
             print(f"Unsuccessful while insertion {nrows} rows into {table_name}.")
+
+    def log_to_SF(self, log_id, email_body, response, parsed, timings, tokens):
+            insert_sql = """
+                INSERT INTO DATA_SCIENCE_DEV.AI_CHATBOT.AP_INVOICE_LLM_LOGS
+                    (LOG_ID, TIMESTAMP_UTC, INPUT, RESPONSE, OUTPUT, METRICS, TOKENS)
+                SELECT
+                    %s,
+                    %s,
+                    %s,
+                    %s,
+                    PARSE_JSON(%s),
+                    PARSE_JSON(%s),
+                    PARSE_JSON(%s)
+            """
+            # Build an ISO‐8601 UTC timestamp
+            ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            # Serialize your dicts to JSON strings
+            output_json  = json.dumps(parsed)
+            metrics_json = json.dumps(timings)
+            tokens_json  = json.dumps(tokens)
+
+            with self.connection.cursor() as cur:
+                cur.execute(
+                    insert_sql,
+                    (
+                        log_id,
+                        ts,
+                        email_body,
+                        response,
+                        output_json,
+                        metrics_json,
+                        tokens_json,
+                    )
+                )
 
     def close_connection(self):
         """

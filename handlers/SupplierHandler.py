@@ -16,6 +16,7 @@ class SupplierHandler:
         query, params = self.query_builder.invoice_supplier_query(self.world_company_codes, self.e1_company_codes, supplier_name, supp_po_number)
         result = self.sf_conn.import_df_from_SF_query(query, params)
         if result.shape[0] > 0:
-            return result.sort_values(by="Invoice Due Date", ascending=False, ignore_index=True)
+            return result.sort_values(by="Invoice Due Date", ascending=False, ignore_index=True),\
+                    f"The Invoice Status of Supplier {supplier_name}"
         else:
-            return f"No record found for supplier: {supplier_name}"
+            return pd.DataFrame(), f"No record found for supplier: {supplier_name}"

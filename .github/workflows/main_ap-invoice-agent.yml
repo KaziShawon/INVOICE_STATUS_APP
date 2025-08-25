@@ -10,7 +10,6 @@ on:
       - closed
     branches:
       - main
-      - multi_page_with_parser_agent
     paths:
       - '**.py' # Trigger Workflow for any python script changes
       - '**agent.yml'
@@ -35,12 +34,13 @@ jobs:
       - name: Set up Python version
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.11.9'
 
       - name: Create, start virtual environment and Install dependencies
         run: |
           python -m venv --copies antenv
           source antenv/bin/activate
+          pip install --upgrade pip
           pip install setuptools
           pip install -r requirements.txt
         
@@ -51,7 +51,7 @@ jobs:
             DEPLOYMENT_FILE="deployment-package-${GITHUB_RUN_ID}.zip"
             
             # Create a zip package with exclusion patterns
-            zip -r $DEPLOYMENT_FILE ./** -x '**.lock' '**.toml' '**.gitignore' '**__pycache__' '**.ipynb'
+            zip -r $DEPLOYMENT_FILE ./** -x '**.lock' '**.toml' '**.gitignore' '**__pycache__' '**.ipynb' '**/.git/**'
             
             # Save the deployment file name for later use
             echo "DEPLOYMENT_FILE=$DEPLOYMENT_FILE" >> $GITHUB_OUTPUT
