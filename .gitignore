@@ -10,3 +10,4 @@
 /.streamlit
 .python-version
 piprequirements.txt
+**.ipynb_checkpoints

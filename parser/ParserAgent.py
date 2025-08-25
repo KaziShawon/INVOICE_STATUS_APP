@@ -25,6 +25,10 @@ class EmailData(BaseModel):
     po_number: Optional[List[Optional[str]]] = Field(None, description="Purchase Order number")
     supplier_code: Optional[List[Optional[str]]] = Field(None, description="Supplier code")
 
+    # # detected language and parser flag
+    language: Optional[str] = Field(None, description="Detected language: 'english', 'spanish', or 'unknown'")
+    is_english: bool = Field(False, description="True if the language is english, False otherwise)")
+
 class ParserAgent:
     """
     Encapsulates an invoice extraction agent using Azure OpenAI and llama_index

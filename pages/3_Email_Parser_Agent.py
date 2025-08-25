@@ -46,7 +46,7 @@ def get_snowflake_connection():
         )
     return sf_conn
 
-def format_df_for_email(df: pd.DataFrame) -> str:
+def format_df_for_email(df: pd.DataFrame, language: str) -> str:
     """
     Take a pandas DataFrame and return a plain-text table
     (README-style / Markdown-compatible) to embed in an email body.
@@ -60,11 +60,21 @@ def format_df_for_email(df: pd.DataFrame) -> str:
         df = df[['PO Number', 'Invoice Status']]
         fallback = True
     # Use pandas to build a markdown table
-    md_table = df.to_markdown(index=False)
-    if fallback:
-        header = "Dear Concern,\n\nHere is the current status of your invoices, the payment date is not available yet:\n\n"
+    if language == 'spanish':
+        df.rename(columns={'Invoice Number': 'Número de Factura', 'Invoice Status': 'Estado de la Factura', 'Payment Date':'Fecha de Pago'})
+        md_table = df.to_markdown(index=False)
     else:
-        header = "Dear Concern,\n\nHere is the current status of your invoices:\n\n"
+        md_table = df.to_markdown(index=False)
+    if language != 'spanish':
+        if fallback:
+            header = "Dear Concern,\n\nHere is the current status of your invoices, the payment date is not available yet:\n\n"
+        else:
+            header = "Dear Concern,\n\nHere is the current status of your invoices:\n\n"
+    else:
+        if fallback:
+            header = "Estimado cliente,\n\nAquí se muestra el estado actual de sus facturas; la fecha de pago aún no está disponible:\n\n"
+        else:
+            header = "Estimado cliente,\n\nAquí se muestra el estado actual de sus facturas:\n\n"
 
     return header + md_table
     
@@ -121,7 +131,7 @@ def main():
         st.session_state.email_content = email_content
         # parser email action
         output, log_id, timings, tokens = parser.parse_email(email_body=st.session_state.email_content)
-        print(f"\nParser Output: {output}\n")
+        print(f"\n\nParser Output: {output}\n\n")
         if not output or all(output.get(k) is None for k in ["invoice_number", "po_number", "supplier_code"]):
             st.warning("Please enter email body containing Invoice Numbers / PO Number / Supplier Code")
             return
@@ -130,6 +140,7 @@ def main():
             invoices = output['invoice_number']
             ponumbers = output['po_number']
             suppliers = output['supplier_code']
+            language = output["language"]
 
             # Attach the filter criteria as attributes
             span.set_attribute("invoices", invoices or [])
@@ -148,6 +159,7 @@ def main():
 
         # Persist the DataFrame
         if not df.empty:
+            st.session_state["language"] = language
             st.session_state["result_df"] = df
 
         if isinstance(status, str):
@@ -160,7 +172,7 @@ def main():
         # --- Generate Email Response ---
         if not st.session_state["result_df"].empty:
             # Automatically build & show the reply whenever df is present
-            reply_body = format_df_for_email(st.session_state["result_df"])
+            reply_body = format_df_for_email(st.session_state["result_df"], st.session_state["language"])
             st.header("Email Response", divider=True)
             st.markdown(reply_body)
 
