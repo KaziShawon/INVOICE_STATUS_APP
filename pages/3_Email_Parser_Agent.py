@@ -59,22 +59,21 @@ def format_df_for_email(df: pd.DataFrame, language: str) -> str:
     elif set(['PO Number']).issubset(df.columns.tolist()):
         df = df[['PO Number', 'Invoice Status']]
         fallback = True
-    # Use pandas to build a markdown table
-    if language == 'spanish':
-        df.rename(columns={'Invoice Number': 'Número de Factura', 'Invoice Status': 'Estado de la Factura', 'Payment Date':'Fecha de Pago'})
-        md_table = df.to_markdown(index=False)
-    else:
-        md_table = df.to_markdown(index=False)
-    if language != 'spanish':
+
+    if language == 'english' or language == 'unknown':
         if fallback:
             header = "Dear Concern,\n\nHere is the current status of your invoices, the payment date is not available yet:\n\n"
         else:
             header = "Dear Concern,\n\nHere is the current status of your invoices:\n\n"
+        md_table = df.to_markdown(index=False)
     else:
         if fallback:
             header = "Estimado cliente,\n\nAquí se muestra el estado actual de sus facturas; la fecha de pago aún no está disponible:\n\n"
         else:
             header = "Estimado cliente,\n\nAquí se muestra el estado actual de sus facturas:\n\n"
+
+        df.rename(columns={'Invoice Number': 'Número de Factura', 'Invoice Status': 'Estado de la Factura', 'Payment Date':'Fecha de Pago'}, inplace=True)
+        md_table = df.to_markdown(index=False)
 
     return header + md_table
     
@@ -131,7 +130,7 @@ def main():
         st.session_state.email_content = email_content
         # parser email action
         output, log_id, timings, tokens = parser.parse_email(email_body=st.session_state.email_content)
-        print(f"\n\nParser Output: {output}\n\n")
+        # print(f"\n\nParser Output: {output}\n\n")
         if not output or all(output.get(k) is None for k in ["invoice_number", "po_number", "supplier_code"]):
             st.warning("Please enter email body containing Invoice Numbers / PO Number / Supplier Code")
             return
@@ -168,9 +167,6 @@ def main():
         # Show raw DataFrame in UI
         if not st.session_state["result_df"].empty:
             st.dataframe(st.session_state["result_df"])
-
-        # --- Generate Email Response ---
-        if not st.session_state["result_df"].empty:
             # Automatically build & show the reply whenever df is present
             reply_body = format_df_for_email(st.session_state["result_df"], st.session_state["language"])
             st.header("Email Response", divider=True)

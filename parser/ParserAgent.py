@@ -25,9 +25,9 @@ class EmailData(BaseModel):
     po_number: Optional[List[Optional[str]]] = Field(None, description="Purchase Order number")
     supplier_code: Optional[List[Optional[str]]] = Field(None, description="Supplier code")
 
-    # # detected language and parser flag
+    # detected language and parser flag
     language: Optional[str] = Field(None, description="Detected language: 'english', 'spanish', or 'unknown'")
-    is_english: bool = Field(False, description="True if the language is english, False otherwise)")
+    is_english: Optional[bool] = Field(False, description="True if the language is english, False otherwise")
 
 class ParserAgent:
     """
@@ -66,7 +66,7 @@ class ParserAgent:
             output_cls=EmailData,
             llm=self.llm,
             prompt=self.parser_prompt_tmpl,
-            verbose=True,
+            # verbose=True,
         )
 
     def parse_email(self, email_body: str) -> dict:

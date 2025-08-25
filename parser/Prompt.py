@@ -10,7 +10,7 @@ class InvoiceExtractionPrompt:
     DEFAULT_TEMPLATE = """
         You are a bilingual (English/Spanish) extraction assistant. Your task: ingest an email body and return ONLY a single VALID JSON object that exactly matches the schema below. No explanations, no markdown, no extra keys — only JSON.
 
-        ### Objective
+        Objective
         From the email body extract:
         - invoice_number: list of strings, or null
         - po_number: list of strings, or null
@@ -22,7 +22,7 @@ class InvoiceExtractionPrompt:
 
         If a field has no entries, return null (not an empty list).
 
-        ### Rules (strict)
+        Rules (strict)
         1. OUTPUT must be valid JSON exactly matching the schema. No extra commentary or keys.
         2. Extract values AS-IS (preserve leading zeros, separators, letters). Do not invent values.
         3. Deduplicate values in each list while preserving first-seen order.
@@ -34,7 +34,7 @@ class InvoiceExtractionPrompt:
         6. Avoid false positives: do NOT return phone numbers, dates, VAT/TIN, IBANs, or shipment tracking IDs as invoices/POs.
         7. If context is unclear or ambiguous, return null for that field.
 
-        ### Output schema (exact keys)
+        Output schema (exact keys)
         {
             "invoice_number": List[str] | null,
             "po_number": List[str] | null,
@@ -43,7 +43,7 @@ class InvoiceExtractionPrompt:
             "parser_agent": bool
         }
 
-        ### Examples (use these two examples as instruction)
+        Use the below two examples as instruction:
         Example 1 (English):
         Email:
 
