@@ -17,9 +17,9 @@ sys.path.insert(0, str(root))
 
 from parser import ParserAgent
 from database.QueryBuilder import QueryBuilder
-from utils import GetCredentials, OTelConfigurator
 from handlers.InvoiceHandler import InvoiceHandler
 from database.mod_SF_connection import SF_Connection
+from utils import GetCredentials, OTelConfigurator, GetFallbackNums
 
 from llama_index.llms.azure_openai import AzureOpenAI
 
@@ -46,14 +46,26 @@ def get_snowflake_connection():
         )
     return sf_conn
 
+def header_for_email(language: str, fallback: bool = False) -> str:
+    if language == 'english' or language == 'unknown':
+        if fallback:
+            header = "Here is the current status of your PO Numbers:\n\n"
+        else:
+            header = "Here is the current status of your invoices:\n\n"
+    else:
+        if fallback:
+            header = "Aquí está el estado actual de sus números de orden de compra:\n\n"
+        else:
+            header = "Aquí se muestra el estado actual de sus facturas:\n\n"        
+    return header
+
 def format_df_for_email(df: pd.DataFrame, language: str) -> str:
     """
     Take a pandas DataFrame and return a plain-text table
     (README-style / Markdown-compatible) to embed in an email body.
     """
     fallback = False
-    if df.empty:
-        return "No invoice data found."
+
     if set(['Invoice Number']).issubset(df.columns.tolist()):
         df = df[['Invoice Number', 'Invoice Status', 'Payment Date']]
     elif set(['PO Number']).issubset(df.columns.tolist()):
@@ -61,21 +73,16 @@ def format_df_for_email(df: pd.DataFrame, language: str) -> str:
         fallback = True
 
     if language == 'english' or language == 'unknown':
-        if fallback:
-            header = "Dear Concern,\n\nHere is the current status of your invoices, the payment date is not available yet:\n\n"
-        else:
-            header = "Dear Concern,\n\nHere is the current status of your invoices:\n\n"
         md_table = df.to_markdown(index=False)
     else:
-        if fallback:
-            header = "Estimado cliente,\n\nAquí se muestra el estado actual de sus facturas; la fecha de pago aún no está disponible:\n\n"
+        if not fallback:
+            df.rename(columns={'Invoice Number': 'Número de Factura', 'Invoice Status': 'Estado de la Factura', 'Payment Date':'Fecha de Pago'}, inplace=True)
         else:
-            header = "Estimado cliente,\n\nAquí se muestra el estado actual de sus facturas:\n\n"
-
-        df.rename(columns={'Invoice Number': 'Número de Factura', 'Invoice Status': 'Estado de la Factura', 'Payment Date':'Fecha de Pago'}, inplace=True)
+            df.rename(columns={'PO Number': 'PO número', 'Invoice Status': 'Estado de la Factura'}, inplace=True)
+            
         md_table = df.to_markdown(index=False)
 
-    return header + md_table
+    return md_table
     
 def main():
     st.title("Email Parser Agent")
@@ -98,6 +105,7 @@ def main():
     )
 
     st.session_state["result_df"] = pd.DataFrame()
+    st.session_state["fall_df"] = pd.DataFrame()
 
     email_content = st.text_area(
         "Paste your email content:",
@@ -146,7 +154,14 @@ def main():
             span.set_attribute("po_numbers", ponumbers or [])
             span.set_attribute("supplier_codes", suppliers or [])
                 
-            df, status = handler.get_invoice_status(invoices, suppliers, ponumbers)
+            df, status = handler.get_invoice_status(invoices, suppliers, ponumbers, partial_match=False)
+            # Identify If there are any remaining PO numbers that are not processed
+            # print(f"\nDF: {df.empty}\nData: {df}\n\n")
+            verify = GetFallbackNums(df, invoices, ponumbers)
+
+            if verify.is_fallback():
+                fallPOs = verify.get_po_numbers()
+                fallDf, _ = handler.get_invoice_status(po_number=fallPOs)
 
             # Measure and record duration
             elapsed_ms = (time.time() - start_time) * 1000
@@ -155,22 +170,53 @@ def main():
             # Increment the counter by the number of rows returned (or 1 if none)
             count = df.shape[0] if df is not None and not df.empty else 1
             search_counter.add(count)
-
+        # print(f"\n\nFall POs: {fallPOs} & Type: {type(fallDf)}\nFall DF: {fallDf}\n\n")
         # Persist the DataFrame
+
         if not df.empty:
             st.session_state["language"] = language
             st.session_state["result_df"] = df
+        if not fallDf.empty:
+            st.session_state["fall_df"] = fallDf
+
+        if st.session_state["result_df"].empty and st.session_state["fall_df"].empty:
+            st.write("No Invoice Data is Found")
+            return
 
         if isinstance(status, str):
             st.write(status)
 
-        # Show raw DataFrame in UI
-        if not st.session_state["result_df"].empty:
-            st.dataframe(st.session_state["result_df"])
-            # Automatically build & show the reply whenever df is present
-            reply_body = format_df_for_email(st.session_state["result_df"], st.session_state["language"])
-            st.header("Email Response", divider=True)
-            st.markdown(reply_body)
+        if st.session_state["fall_df"].empty:
+            # Show raw DataFrame in UI
+            if not st.session_state["result_df"].empty:
+                st.dataframe(st.session_state["result_df"])
+                header = header_for_email(language=st.session_state["language"])
+                # Automatically build & show the reply whenever df is present
+                markdown_df = format_df_for_email(st.session_state["result_df"], st.session_state["language"])
+                st.header("Email Response", divider=True)
+                reply_body = "Dear Concern,\n\n" + header + markdown_df
+                st.markdown(reply_body)
+        else:
+            if not st.session_state["result_df"].empty:
+                st.write("Result Collected from the Invoice Numbers")
+                st.dataframe(st.session_state["result_df"])
+                st.write("Result Collected from the PO Numbers")
+                st.dataframe(st.session_state["fall_df"])
+                # Need create header and markdown DF according to language and fallback logic
+                if not st.session_state["result_df"].empty:
+                    fall_header = header_for_email(language=st.session_state["language"], fallback=True)
+                    inv_header = header_for_email(language=st.session_state["language"], fallback=False)
+                    inv_markdown_df = format_df_for_email(st.session_state["result_df"], st.session_state["language"])
+                    po_markdown_df = format_df_for_email(st.session_state["fall_df"], st.session_state["language"])
+                    st.header("Email Response", divider=True)
+                    reply_body = "Dear Concern,\n\n" + fall_header + inv_markdown_df + "<br><br>" + inv_header + po_markdown_df
+                    st.markdown(reply_body)
+                else:
+                    fall_header = header_for_email(language=st.session_state["language"], fallback=True)
+                    po_markdown_df = format_df_for_email(st.session_state["fall_df"], st.session_state["language"])
+                    st.header("Email Response", divider=True)
+                    reply_body = "Dear Concern,\n\n" + fall_header + inv_markdown_df + "<br><br>" + inv_header + po_markdown_df
+                    st.markdown(reply_body)
 
         sf_conn.log_to_SF(log_id, st.session_state.email_content, reply_body, output, timings, tokens)
 
