@@ -121,15 +121,22 @@ class QueryBuilder:
         return final_query, params
     
     @staticmethod
-    def invoice_f4311_query(world_company_codes, e1_company_codes, po_number=None):
+    def invoice_f4311_query(world_company_codes, e1_company_codes, po_number=None, partial_match=True):
         # PO Number Clause
         if po_number and isinstance(po_number, list):
-            po_patterns = [f"%{num}%" for num in po_number]
+            if partial_match:
+                po_patterns = [f"{num}" for num in po_number]
+            else:
+                po_patterns = [f"%{num}%" for num in po_number]
+
             po_clause = "F4311.PDDOCO LIKE ANY (" + ", ".join(["%s"] * len(po_patterns)) + ")"
             po_params = po_patterns
         else:
             po_clause = "F4311.PDDOCO LIKE %s"
-            po_params = ['%' + (po_number or '') + '%']
+            if partial_match:
+                po_params = ['%' + (po_number or '') + '%']
+            else:
+                po_params = [(po_number or '')]
 
         base_f4311 = """
             SELECT
