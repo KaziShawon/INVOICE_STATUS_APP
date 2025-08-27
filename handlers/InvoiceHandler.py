@@ -59,7 +59,8 @@ class InvoiceHandler:
         self,
         invoice_numbers: list[str] | None = None,
         supplier_code: list[str] | None = None,
-        po_number: list[str] | None = None
+        po_number: list[str] | None = None,
+        partial_match: bool = True
     ) -> tuple[pd.DataFrame, str]:
         # Attempt to fetch invoice data from F0411
         df = self._fetch_f0411(invoice_numbers, supplier_code, po_number)
@@ -68,7 +69,7 @@ class InvoiceHandler:
 
         # If invoice data is not available, attempt PO lookup
         if po_number:
-            return self._handle_po_lookup(po_number)
+            return self._handle_po_lookup(po_number, partial_match)
 
         # Return appropriate message if no records found
         return pd.DataFrame(), self._no_record_message(invoice_numbers, supplier_code)
@@ -109,7 +110,8 @@ class InvoiceHandler:
 
     def _handle_po_lookup(
         self,
-        po_numbers: list[str]
+        po_numbers: list[str],
+        partial_match: bool = True
     ) -> tuple[pd.DataFrame, str]:
         # --- sanitize PO numbers: keep only those convertible to int ---
         valid_po_numbers: list[int] = []
@@ -126,7 +128,7 @@ class InvoiceHandler:
             return pd.DataFrame(), f"No valid PO numbers found in {po_numbers}."
         
         # Run PO-level query when invoice is not found
-        query, params = self.query_builder.invoice_f4311_query(self.world_company_codes, self.e1_company_codes, valid_po_numbers)
+        query, params = self.query_builder.invoice_f4311_query(self.world_company_codes, self.e1_company_codes, valid_po_numbers, partial_match)
         records = self.sf_conn.execute_query(query, params) or []
 
         # Remove duplicates while maintaining order
