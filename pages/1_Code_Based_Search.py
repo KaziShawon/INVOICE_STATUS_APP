@@ -119,7 +119,7 @@ def main():
                 st.warning("Kindly fill in at least one field from above")
                 return
  
-            df, status = handler.get_invoice_status(inv_list, supp_list, po_list)
+            df, status, _ = handler.get_invoice_status(inv_list, supp_list, po_list)
 
             # Measure and record duration
             elapsed_ms = (time.time() - start_time) * 1000

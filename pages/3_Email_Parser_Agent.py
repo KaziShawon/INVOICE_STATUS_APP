@@ -156,7 +156,7 @@ def main():
                 
             df, status, f4311 = handler.get_invoice_status(invoices, suppliers, ponumbers, partial_match=False)
             # Identify If there are any remaining PO numbers that are not processed
-            print(f"\nDF: {df.empty}\nData: {df}\n\npo numbers: {ponumbers == None}\nf4311: {f4311}\n")
+            # print(f"\nDF: {df.empty}\nData: {df}\n\npo numbers: {ponumbers == None}\nf4311: {f4311}\n")
             is_falldf = False
             if ponumbers:
                 if not f4311:
@@ -176,8 +176,8 @@ def main():
             search_counter.add(count)
         # print(f"\n\nFall POs: {fallPOs} & Type: {type(fallDf)}\nFall DF: {fallDf}\n\n")
         # Persist the DataFrame
-        print(f"\n Empty: {st.session_state['result_df'].empty} and {df.empty}\n")
-        print(f"\ndf: {df}\n")
+        # print(f"\n Empty: {st.session_state['result_df'].empty} and {df.empty}\n")
+        # print(f"\ndf: {df}\n")
         st.session_state["language"] = language
         if not df.empty:
             st.session_state["result_df"] = df
