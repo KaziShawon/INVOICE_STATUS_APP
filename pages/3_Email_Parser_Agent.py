@@ -65,10 +65,10 @@ def format_df_for_email(df: pd.DataFrame, language: str) -> str:
     (README-style / Markdown-compatible) to embed in an email body.
     """
     fallback = False
-
     if set(['Invoice Number']).issubset(df.columns.tolist()):
         df = df[['Invoice Number', 'Invoice Status', 'Payment Date']]
     elif set(['PO Number']).issubset(df.columns.tolist()):
+        df.drop_duplicates(subset=['PO Number'],inplace=True)
         df = df[['PO Number', 'Invoice Status']]
         fallback = True
 
@@ -154,14 +154,18 @@ def main():
             span.set_attribute("po_numbers", ponumbers or [])
             span.set_attribute("supplier_codes", suppliers or [])
                 
-            df, status = handler.get_invoice_status(invoices, suppliers, ponumbers, partial_match=False)
+            df, status, f4311 = handler.get_invoice_status(invoices, suppliers, ponumbers, partial_match=False)
             # Identify If there are any remaining PO numbers that are not processed
-            # print(f"\nDF: {df.empty}\nData: {df}\n\n")
-            verify = GetFallbackNums(df, invoices, ponumbers)
+            print(f"\nDF: {df.empty}\nData: {df}\n\npo numbers: {ponumbers == None}\nf4311: {f4311}\n")
+            is_falldf = False
+            if ponumbers:
+                if not f4311:
+                    verify = GetFallbackNums(df, invoices, ponumbers)
 
-            if verify.is_fallback():
-                fallPOs = verify.get_po_numbers()
-                fallDf, _ = handler.get_invoice_status(po_number=fallPOs)
+                    if verify.is_fallback():
+                        fallPOs = verify.get_po_numbers()
+                        fallDf, _, f4311 = handler.get_invoice_status(po_number=fallPOs)
+                        is_falldf = True
 
             # Measure and record duration
             elapsed_ms = (time.time() - start_time) * 1000
@@ -172,12 +176,14 @@ def main():
             search_counter.add(count)
         # print(f"\n\nFall POs: {fallPOs} & Type: {type(fallDf)}\nFall DF: {fallDf}\n\n")
         # Persist the DataFrame
-
+        print(f"\n Empty: {st.session_state['result_df'].empty} and {df.empty}\n")
+        print(f"\ndf: {df}\n")
+        st.session_state["language"] = language
         if not df.empty:
-            st.session_state["language"] = language
             st.session_state["result_df"] = df
-        if not fallDf.empty:
-            st.session_state["fall_df"] = fallDf
+        if f4311 and is_falldf:
+            if not fallDf.empty:
+                st.session_state["fall_df"] = fallDf
 
         if st.session_state["result_df"].empty and st.session_state["fall_df"].empty:
             st.write("No Invoice Data is Found")
@@ -185,16 +191,25 @@ def main():
 
         if isinstance(status, str):
             st.write(status)
+        
+        if st.session_state["language"] == "spanish":
+            greet = "Estimado/a Cliente,\n\n"
+        else:
+            greet = "Dear Client,\n\n"
 
         if st.session_state["fall_df"].empty:
             # Show raw DataFrame in UI
             if not st.session_state["result_df"].empty:
                 st.dataframe(st.session_state["result_df"])
-                header = header_for_email(language=st.session_state["language"])
+                if not f4311:
+                    header = header_for_email(language=st.session_state["language"])
+                else:
+                    header = header_for_email(language=st.session_state["language"], fallback=True)
+
                 # Automatically build & show the reply whenever df is present
                 markdown_df = format_df_for_email(st.session_state["result_df"], st.session_state["language"])
                 st.header("Email Response", divider=True)
-                reply_body = "Dear Concern,\n\n" + header + markdown_df
+                reply_body = greet + header + markdown_df
                 st.markdown(reply_body)
         else:
             if not st.session_state["result_df"].empty:
@@ -209,13 +224,20 @@ def main():
                     inv_markdown_df = format_df_for_email(st.session_state["result_df"], st.session_state["language"])
                     po_markdown_df = format_df_for_email(st.session_state["fall_df"], st.session_state["language"])
                     st.header("Email Response", divider=True)
-                    reply_body = "Dear Concern,\n\n" + fall_header + inv_markdown_df + "<br><br>" + inv_header + po_markdown_df
-                    st.markdown(reply_body)
+                    reply_body = (
+                        f"{greet}"
+                        f"{fall_header}"
+                        f"{inv_markdown_df}\n"
+                        f"<br>\n\n"
+                        f"{inv_header}"
+                        f"{po_markdown_df}"
+                    )
+                    st.markdown(reply_body, unsafe_allow_html=True)
                 else:
                     fall_header = header_for_email(language=st.session_state["language"], fallback=True)
                     po_markdown_df = format_df_for_email(st.session_state["fall_df"], st.session_state["language"])
                     st.header("Email Response", divider=True)
-                    reply_body = "Dear Concern,\n\n" + fall_header + inv_markdown_df + "<br><br>" + inv_header + po_markdown_df
+                    reply_body = greet + fall_header + po_markdown_df
                     st.markdown(reply_body)
 
         sf_conn.log_to_SF(log_id, st.session_state.email_content, reply_body, output, timings, tokens)
