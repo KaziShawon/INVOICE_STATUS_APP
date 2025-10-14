@@ -104,7 +104,7 @@ class InvoiceHandler:
         group_cols = [col for col in df.columns if col not in {'Open Amount', 'Gross Amount'}]
         summary = (
             df.groupby(group_cols, as_index=False, dropna=False)
-              .agg({'Open Amount': 'sum', 'Gross Amount': 'sum'})
+              .agg({'Gross Amount': 'sum'})
               .sort_values('Invoice Due Date', ascending=False, ignore_index=True)
         )
         return summary, message
