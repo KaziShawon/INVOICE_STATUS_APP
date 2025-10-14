@@ -210,3 +210,126 @@ WHERE RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE());
 
 William's filter [Link](https://teams.microsoft.com/l/message/19:meeting_NDJiM2M4ZmMtNDUzOC00MTU1LWFhMzEtNmQ1ZWJmM2RiY2M0@thread.v2/1759853376447?context=%7B%22contextType%22%3A%22chat%22%7D) fails to remove the duplicates. The -R invoices don't have `RPRMK = 'RETENCION ISR'`
 
+### 4. CROSS-DATABASE DUPLICATES
+
+-- Objective: Identify invoices that exist in both E1 (195) and World (75000)
+-- Goal: Validate William's third solution about same legal entity
+-- Expected Result: List of invoices present in both systems with payment status
+
+```sql
+    SELECT 
+        COALESCE(w.RPVINV, e.RPVINV) as invoice_number,
+        COALESCE(w.RPAN8, e.RPAN8) as supplier_code,
+        w.RPCO as world_company,
+        e.RPCO as e1_company,
+        w.RPPST as world_payment_status,
+        e.RPPST as e1_payment_status,
+        CASE 
+            WHEN (w.RPPST = 'P' AND e.RPPST = 'P') THEN 'Paid in Both'
+            WHEN (w.RPPST = 'P' AND e.RPPST != 'P') THEN 'Paid in World'
+            WHEN (w.RPPST != 'P' AND e.RPPST = 'P') THEN 'Paid in E1'
+            WHEN (w.RPPST != 'P' AND e.RPPST != 'P') THEN 'Unpaid in Both'
+        END as status_summary,
+        w.RPAG as world_amount,
+        e.RPAG as e1_amount,
+        ABS(COALESCE(w.RPAG, 0) - COALESCE(e.RPAG, 0)) as amount_difference
+    FROM (
+        SELECT * FROM WORLD_PRODUCTION.WORLD.F0411
+        WHERE RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
+            AND NOT RPVINV LIKE '%-R'
+    ) w
+    FULL OUTER JOIN (
+        SELECT * FROM E1_PRODUCTION.E1.F0411
+        WHERE RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
+            AND NOT RPVINV LIKE '%-R'
+    ) e
+        ON w.RPVINV = e.RPVINV
+    WHERE w.RPVINV IS NOT NULL OR e.RPVINV IS NOT NULL
+    ORDER BY status_summary, invoice_number;
+```
+
+#### Findings
+
+**Status Summer Statistics**
+
+| Status       | Count  |
+|----------------|--------|
+| Paid in Both    | 14,015 |
+| Paid in E1      | 3,091  |
+| Paid in World   | 362    |
+| Unpaid in Both  | 111    |
+
+
+Identifies cross-system duplicates where the same invoice exists in both WORLD and E1 , which represent the same legal entity. 17,468 total cross-system duplicates found (excluding -R invoices). The 14,015 "Paid in Both" records are definite duplicates causing double-counting. William's filter #3 targeting company 00195 records already paid in 75000 is valid - these should be excluded from E1 to prevent duplicate reporting.
+
+### 5. SIMULATE WILLIAM'S COMPLETE SOLUTION
+
+-- Objective: Apply all three filters and count remaining records
+-- Goal: Explore the impact of implementing all solutions
+-- Expected Result: Before/after comparison showing reduction in duplicates
+
+```sql
+    WITH before_fix AS (
+        SELECT COUNT(*) as count_before, 'WORLD' as system
+        FROM WORLD_PRODUCTION.WORLD.F0411
+        WHERE RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
+        
+        UNION ALL
+        
+        SELECT COUNT(*) as count_before, 'E1' as system
+        FROM E1_PRODUCTION.E1.F0411
+        WHERE RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
+    ),
+
+    after_fix AS (
+        SELECT COUNT(*) as count_after, 'WORLD' as system
+        FROM WORLD_PRODUCTION.WORLD.F0411
+        WHERE RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
+            AND NOT RPVINV LIKE '%-R'  -- Existing filter
+            AND (RPRMK != 'RETENCION ISR' OR RPRMK IS NULL)  -- William's fix #1
+        
+        UNION ALL
+        
+        SELECT COUNT(*) as count_after, 'E1' as system
+        FROM E1_PRODUCTION.E1.F0411 e
+        WHERE RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
+            AND NOT RPVINV LIKE '%-R'  -- Existing filter
+            AND (RPRMK != 'RETENCION ISR' OR RPRMK IS NULL)  -- William's fix #1
+            AND NOT (  -- William's fix #3
+                RPCO = '00195' 
+                AND EXISTS (
+                    SELECT 1 FROM WORLD_PRODUCTION.WORLD.F0411 w
+                    WHERE w.RPCO = '75000'
+                        AND w.RPVINV = e.RPVINV
+                        AND w.RPAN8 = e.RPAN8
+                        AND w.RPPST = 'P'
+                )
+            )
+    )
+    SELECT 
+        b.system,
+        b.count_before,
+        a.count_after,
+        b.count_before - a.count_after as records_removed,
+        ROUND(((b.count_before - a.count_after) * 100.0 / NULLIF(b.count_before, 0)), 2) as reduction_percentage
+    FROM before_fix b
+    JOIN after_fix a ON b.system = a.system;
+```
+
+#### Findings
+
+WORLD:
+
+- Removed 17,969 records (2.38%)
+- Mostly from filter #2 (RETENCION ISR = 17,963 from Query 3)
+- The 6 -R invoices also excluded
+- Impact: Removes legitimate tax withholding records, not duplicates
+
+E1:
+
+- Removed 18,286 records (21.23% reduction!)
+- 10,047 from -R filter (Query 3)
+- ~8,239 from cross-system duplicate check (filter #3)
+- Impact: Successfully eliminates actual duplicates
+
+The filters work well for E1 (21% reduction) but problematic for WORLD - it removes 17,963 legitimate tax records that aren't duplicates.
