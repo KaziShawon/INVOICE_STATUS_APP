@@ -73,7 +73,7 @@ class InvoiceHandler:
             return self._handle_po_lookup(po_number, partial_match)
 
         # Return appropriate message if no records found
-        return pd.DataFrame(), self._no_record_message(invoice_numbers, supplier_code)
+        return pd.DataFrame(), self._no_record_message(invoice_numbers, supplier_code), True
     
     def _fetch_f0411(
         self,
