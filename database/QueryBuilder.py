@@ -34,8 +34,12 @@ class QueryBuilder:
                     F0411.RPAN8 AS "Supplier Code",
                     COALESCE(SUPPLIER_NAME.ABALPH, 'Unknown') AS "Supplier Name",
                     COALESCE(COMPANY_NAME.ABALPH, 'Unknown') AS "Gildan's Company Name",
-                    F0411.RPAAP AS "Open Amount",
-                    F0411.RPAG AS "Gross Amount",
+                    -- Show amount in original currency
+                    CASE 
+                        WHEN F0411.RPCRCD <> 'USD' THEN F0411.RPACR 
+                        ELSE F0411.RPAG 
+                    END AS "Gross Amount",
+                    F0411.RPCRCD AS "Currency",  -- Added to show currency code
                     F0411.RPDDJ AS "Invoice Due Date",
                     CASE
                         WHEN F0411.RPPST = 'P' THEN 'Paid'
@@ -71,6 +75,8 @@ class QueryBuilder:
                     AND F0411.RPDCT = PD.RNDCT
                     AND F0411.RPSFX = PD.RNSFX
 
+                {world_check_join}
+
                 -- Filters
                 WHERE
                     {po_clause}
@@ -79,6 +85,9 @@ class QueryBuilder:
                     {company_clause}
                     AND F0411.RPDDJ >= DATEADD(MONTH, -6, CURRENT_DATE())
                     AND NOT ENDSWITH(F0411.RPVINV, '-R')
+                    -- Exclude tax withholding records
+                    AND (F0411.RPRMK <> 'RETENCION ISR' OR F0411.RPRMK IS NULL)
+                    {world_check_filter}
         """
         
         # Base params for PO and supplier
@@ -98,17 +107,29 @@ class QueryBuilder:
             supplier_clause=supplier_clause,
             invoice_clause=invoice_clause,
             po_clause=po_clause,
-            company_clause=world_clause
+            company_clause=world_clause,
+            world_check_join="",
+            world_check_filter=""
         ))
         params.extend(base_params + invoice_params + world_company_codes)
 
         # E1_PRODUCTION query block
+        exclude195 = """
+            -- Exclude E1 company 195 records if they're paid (handled in World company 75000)
+            LEFT JOIN WORLD_PRODUCTION.WORLD.F0411 AS WORLD_CHECK
+                ON F0411.RPCO = '00195'
+                AND F0411.RPVINV = WORLD_CHECK.RPVINV
+                AND WORLD_CHECK.RPCO = '75000'
+                AND WORLD_CHECK.RPPST = 'P'
+            """
         queries.append(base_query.format(
             source="E1_PRODUCTION.E1",
             supplier_clause=supplier_clause,
             invoice_clause=invoice_clause,
             po_clause=po_clause,
-            company_clause=e1_clause
+            company_clause=e1_clause,
+            world_check_join=exclude195,
+            world_check_filter="AND WORLD_CHECK.RPDOC IS NULL"
         ))
         params.extend(base_params)
         params.extend(invoice_params)
