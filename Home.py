@@ -1,12 +1,4 @@
 import streamlit as st
-import base64
-from pathlib import Path
-
-# Function to convert SVG to base64
-def get_base64_svg(svg_path):
-    with open(svg_path, "r") as f:
-        svg_content = f.read()
-    return base64.b64encode(svg_content.encode()).decode()
 
 # Page config
 st.set_page_config(
@@ -15,176 +7,18 @@ st.set_page_config(
     layout="wide"
 )
 
-# Custom CSS for Gildan branding
-st.markdown("""
-    <style>
-    /* Gildan Blue Theme */
-    :root {
-        --gildan-blue: #1864ab;
-        --gildan-blue-light: #339af0;
-        --gildan-blue-dark: #0a2844;
-    }
-    
-    /* Remove default padding at bottom */
-    .main .block-container {
-        padding-bottom: 1rem;
-    }
-    
-    /* Header styling */
-    .main-header {
-        background: linear-gradient(135deg, #1971c2 0%, #1864ab 100%);
-        padding: 2rem;
-        border-radius: 10px;
-        margin-bottom: 2rem;
-        box-shadow: 0 4px 6px rgba(18, 7, 165, 0.1);
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-    }
-    
-    .header-text {
-        flex: 1;
-    }
-    
-    .header-logo {
-        flex-shrink: 0;
-        margin-left: 2rem;
-    }
-    
-    .header-logo svg {
-        height: 60px;
-        width: auto;
-    }
-    
-    .main-header h1 {
-        color: white;
-        margin: 0;
-        font-size: 2.5rem;
-        font-weight: 700;
-    }
-    
-    .main-header p {
-        color: rgba(255, 255, 255, 0.9);
-        margin: 0.5rem 0 0 0;
-        font-size: 1.1rem;
-    }
-    
-    /* Feature cards */
-    .feature-card {
-        background: #f0f4ff;
-        padding: 1.5rem;
-        border-radius: 8px;
-        border-left: 4px solid #1207a5;
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
-        margin-bottom: 1rem;
-        transition: transform 0.2s;
-    }
-    
-    .feature-card:hover {
-        transform: translateX(5px);
-        box-shadow: 0 4px 8px rgba(18, 7, 165, 0.15);
-        background: #e8f0ff;
-    }
-    
-    .feature-card h3 {
-        color: #1207a5;
-        margin-top: 0;
-        font-size: 1.3rem;
-    }
-    
-    .feature-card p {
-        color: #2c3e50;
-        margin-bottom: 0;
-    }
-    
-    /* Stats */
-    .stat-box {
-        background: white;
-        padding: 1rem;
-        border-radius: 6px;
-        text-align: center;
-        border: 2px solid #1207a5;
-    }
-    
-    .stat-number {
-        font-size: 2rem;
-        font-weight: bold;
-        color: #1207a5;
-    }
-    
-    .stat-label {
-        color: #666;
-        font-size: 0.9rem;
-    }
-    
-    /* Footer styling */
-    .footer {
-        text-align: center;
-        color: #666;
-        padding: 1.5rem 1rem;
-        margin-top: 3rem;
-        border-top: 1px solid #e0e0e0;
-        background: #f8f9fa;
-    }
-    
-    .footer p {
-        margin: 0;
-    }
-    </style>
-    """, unsafe_allow_html=True)
+# Define pages for navigation
+home = st.Page("pages/home_page.py", title="Home", icon="🏠", default=True)
+email_agent = st.Page("pages/email_agent.py", title="Email Agent", icon="📧")
+code_search = st.Page("pages/code_based_search.py", title="Code Based Search", icon="🔍")
+supplier_search = st.Page("pages/supplier_name_search.py", title="Supplier Name Search", icon="🏭")
 
-# Header with Gildan branding and logo
-logo_path = Path(__file__).parent / "assets" / "g_logo_w3c_clean.svg"
-logo_html = ""
+# Configure navigation with nested structure
+pg = st.navigation({
+    "Home": [home],
+    "AI Tools": [email_agent],
+    "Manual Search": [code_search, supplier_search]
+})
 
-try:
-    if logo_path.exists():
-        svg_base64 = get_base64_svg(logo_path)
-        logo_html = f'<img src="data:image/svg+xml;base64,{svg_base64}" alt="Gildan" style="height: 100px;">'
-    else:
-        st.warning(f"Logo not found at: {logo_path}")
-except Exception as e:
-    st.error(f"Error loading logo: {e}")
-
-st.markdown(f"""
-    <div class="main-header">
-        <div class="header-text">
-            <h1>AP Invoice Agent</h1>
-            <p>Streamline your Accounts Payable processes with intelligent automation</p>
-        </div>
-        <div class="header-logo">
-            {logo_html}
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
-
-st.markdown("## Key Features")
-
-# Feature cards
-st.markdown("""
-    <div class="feature-card">
-        <h3>Code Based Search</h3>
-        <p>Quickly locate invoices using purchase order codes, invoice numbers, or internal reference codes. Fast and accurate retrieval of financial documents.</p>
-    </div>
-    """, unsafe_allow_html=True)
-
-st.markdown("""
-    <div class="feature-card">
-        <h3>Supplier Name Search</h3>
-        <p>Search invoices by supplier or vendor name. View complete transaction history and simplify supplier relationship management.</p>
-    </div>
-    """, unsafe_allow_html=True)
-
-st.markdown("""
-    <div class="feature-card">
-        <h3>Email Parser Agent</h3>
-        <p>AI-powered email parsing automatically extracts invoice data from emails. Reduces manual entry and accelerates processing time.</p>
-    </div>
-    """, unsafe_allow_html=True)
-
-# Footer at the very end
-st.markdown("""
-    <div class="footer">
-        <p>Powered by Data Science | <span style='color: #1207a5; font-weight: 600;'>Gildan</span> © 2025</p>
-    </div>
-    """, unsafe_allow_html=True)
+# Run the selected page
+pg.run()
