@@ -11,6 +11,11 @@ def get_base64_svg(svg_path):
 # Custom CSS for Gildan branding
 st.markdown("""
     <style>
+    /* Force light theme */
+    [data-testid="stAppViewContainer"] {
+        background-color: white;
+    }
+            
     /* Gildan Blue Theme */
     :root {
         --gildan-blue: #1864ab;
