@@ -171,22 +171,22 @@ if not base_url:
 # Feature cards with links
 st.markdown(f"""
     <div class="feature-card">
-        <h3><a href="{base_url}email_agent">Email Parser Agent</a></h3>
-        <p>AI-powered email parsing automatically extracts invoice data from emails. Reduces manual entry and accelerates processing time.</p>
+        <h3><a href="{base_url}email_agent">Email Agent</a></h3>
+        <p>AI-powered email parsing automatically extracts invoice query info from email body. Reduces manual entry and accelerates processing time.</p>
     </div>
     """, unsafe_allow_html=True)
 
 st.markdown(f"""
     <div class="feature-card">
-        <h3><a href="{base_url}code_based_search">Code Based Search</a></h3>
-        <p>Quickly locate invoices using purchase order codes, invoice numbers, or internal reference codes. Fast and accurate retrieval of financial documents.</p>
+        <h3><a href="{base_url}code_based_search">Invoice Search</a></h3>
+        <p>Quickly locate invoices using purchase order codes, invoice numbers, or internal reference codes. Fast and accurate retrieval of account payables.</p>
     </div>
     """, unsafe_allow_html=True)
 
 st.markdown(f"""
     <div class="feature-card">
-        <h3><a href="{base_url}supplier_name_search">Supplier Name Search</a></h3>
-        <p>Search invoices by supplier or vendor name. View complete transaction history and simplify supplier relationship management.</p>
+        <h3><a href="{base_url}supplier_name_search">Supplier Search</a></h3>
+        <p>Search invoices by supplier name. View complete invoice status by searching partial or full name of supplier. Use PO Number to narrow down.</p>
     </div>
     """, unsafe_allow_html=True)
 

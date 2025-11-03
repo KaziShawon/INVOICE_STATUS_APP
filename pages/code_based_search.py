@@ -1,7 +1,9 @@
 import os
 import sys
 import time
+import base64
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -10,10 +12,9 @@ from dotenv import load_dotenv
 from opentelemetry import trace, metrics
 from azure.monitor.opentelemetry import configure_azure_monitor
 
-from pathlib import Path
 # 1) Find project root (two levels up if running from app_pages/)
 root = Path(__file__).resolve().parent.parent
-# 2) Ensure it’s first on sys.path
+# 2) Ensure it's first on sys.path
 sys.path.insert(0, str(root))
 
 from utils import OTelConfigurator
@@ -23,6 +24,114 @@ from handlers.InvoiceHandler import InvoiceHandler
 
 # bootstrap OTEL with page‐specific instance_id
 OTelConfigurator.init("code_based_search")
+
+# Function to convert SVG to base64
+def get_base64_svg(svg_path):
+    with open(svg_path, "r") as f:
+        svg_content = f.read()
+    return base64.b64encode(svg_content.encode()).decode()
+
+# Custom CSS for Gildan branding
+st.markdown("""
+    <style>
+    /* Force light theme */
+    [data-testid="stAppViewContainer"] {
+        background-color: white;
+    }
+    
+    /* Gildan Blue Theme */
+    :root {
+        --gildan-blue: #1864ab;
+        --gildan-blue-light: #339af0;
+        --gildan-blue-dark: #0a2844;
+    }
+    
+    /* Header styling */
+    .main-header {
+        background: linear-gradient(135deg, #1971c2 0%, #1864ab 100%);
+        padding: 2rem;
+        border-radius: 10px;
+        margin-bottom: 2rem;
+        box-shadow: 0 4px 6px rgba(18, 7, 165, 0.1);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    
+    .header-text {
+        flex: 1;
+    }
+    
+    .header-logo {
+        flex-shrink: 0;
+        margin-left: 2rem;
+    }
+    
+    .header-logo img {
+        height: 80px;
+        width: auto;
+    }
+    
+    .main-header h1 {
+        color: white;
+        margin: 0;
+        font-size: 2rem;
+        font-weight: 700;
+    }
+    
+    .main-header p {
+        color: rgba(255, 255, 255, 0.9);
+        margin: 0.5rem 0 0 0;
+        font-size: 1rem;
+    }
+    
+    /* Button hover effect */
+    div.stButton > button {
+        background-color: #1864ab;
+        color: white;
+        border: none;
+        transition: background-color 0.3s ease;
+    }
+    
+    div.stButton > button:hover {
+        background-color: #339af0;
+        color: white;
+    }
+    
+    /* Input styling */
+    .stTextInput > div > div > input {
+        border-color: #e0e0e0;
+    }
+    
+    .stTextInput > div > div > input:focus {
+        border-color: #1864ab;
+        box-shadow: 0 0 0 1px #1864ab;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+# Header with Gildan branding and logo
+logo_path = Path(__file__).resolve().parent.parent / "assets" / "g_logo_w3c_clean.svg"
+logo_html = ""
+
+try:
+    if logo_path.exists():
+        svg_base64 = get_base64_svg(logo_path)
+        logo_html = f'<img src="data:image/svg+xml;base64,{svg_base64}" alt="Gildan">'
+except Exception as e:
+    pass
+
+st.markdown(f"""
+    <div class="main-header">
+        <div class="header-text">
+            <h1>Code-Based Invoice Search</h1>
+            <p>Search invoices using invoice numbers, PO numbers, or supplier codes</p>
+        </div>
+        <div class="header-logo">
+            {logo_html}
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 
 @st.cache_resource(ttl=timedelta(minutes=15))
 def get_snowflake_connection():
@@ -45,8 +154,6 @@ def get_snowflake_connection():
     return sf_conn
 
 def main():
-    st.title("Code-Based Invoice Search")
-
     # Get global tracer for spans
     tracer = trace.get_tracer(__name__)
     # Get global meter for metrics instruments
