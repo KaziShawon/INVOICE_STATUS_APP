@@ -87,17 +87,56 @@ st.markdown("""
         font-size: 1rem;
     }
     
-    /* Button hover effect */
+    /* Button styling */
     div.stButton > button {
         background-color: #1864ab;
-        color: white;
+        color: white !important;
         border: none;
-        transition: background-color 0.3s ease;
+        transition: all 0.3s ease;
+        position: relative;
     }
     
     div.stButton > button:hover {
         background-color: #339af0;
-        color: white;
+        color: white !important;
+        transform: translateY(-2px);
+        box-shadow: 0 4px 8px rgba(24, 100, 171, 0.3);
+    }
+    
+    div.stButton > button:active {
+        background-color: #339af0;
+        color: white !important;
+        transform: translateY(0);
+        box-shadow: 0 2px 4px rgba(24, 100, 171, 0.2);
+    }
+    
+    div.stButton > button:focus {
+        background-color: #339af0;
+        color: white !important;
+        box-shadow: 0 0 0 3px rgba(51, 154, 240, 0.3);
+    }
+    
+    /* Remove red text on click */
+    div.stButton > button p {
+        color: white !important;
+    }
+    
+    /* Loading spinner for Check Invoice Status button */
+    @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+    
+    .button-spinner {
+        display: inline-block;
+        width: 14px;
+        height: 14px;
+        border: 2px solid rgba(255, 255, 255, 0.3);
+        border-top-color: white;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+        margin-right: 8px;
+        vertical-align: middle;
     }
     
     /* Input styling */
@@ -136,7 +175,7 @@ st.markdown(f"""
     """, unsafe_allow_html=True)
 
 
-@st.cache_resource(ttl=timedelta(minutes=15))
+@st.cache_resource(ttl=timedelta(minutes=15), show_spinner=False)
 def get_snowflake_connection():
     if sys.platform in ("win32", "darwin"):
         load_dotenv(os.path.join(str(root), '.env'))
@@ -236,52 +275,54 @@ def main():
     parser = ParserAgent(llm=llm)
 
     if st.button("Check Invoice Status"):
-        # Record start time
-        start_time = time.time()
-        # Start a parent span for the overall search operation
-        sf_conn = get_snowflake_connection()
-        qb = QueryBuilder()
-        handler = InvoiceHandler(sf_conn, qb)
+        # Show loading spinner
+        with st.spinner(""):
+            # Record start time
+            start_time = time.time()
+            # Start a parent span for the overall search operation
+            sf_conn = get_snowflake_connection()
+            qb = QueryBuilder()
+            handler = InvoiceHandler(sf_conn, qb)
 
-        st.session_state.email_content = email_content
-        # parser email action
-        output, log_id, timings, tokens = parser.parse_email(email_body=st.session_state.email_content)
-        # print(f"\n\nParser Output: {output}\n\n")
-        if not output or all(output.get(k) is None for k in ["invoice_number", "po_number", "supplier_code"]):
-            st.warning("Please enter email body containing Invoice Numbers / PO Number / Supplier Code")
-            return
+            st.session_state.email_content = email_content
+            # parser email action
+            output, log_id, timings, tokens = parser.parse_email(email_body=st.session_state.email_content)
+            # print(f"\n\nParser Output: {output}\n\n")
+            if not output or all(output.get(k) is None for k in ["invoice_number", "po_number", "supplier_code"]):
+                st.warning("Please enter email body containing Invoice Numbers / PO Number / Supplier Code")
+                return
 
-        with tracer.start_as_current_span("EmailParserAgent") as span:
-            invoices = output['invoice_number']
-            ponumbers = output['po_number']
-            suppliers = output['supplier_code']
-            language = output["language"]
+            with tracer.start_as_current_span("EmailParserAgent") as span:
+                invoices = output['invoice_number']
+                ponumbers = output['po_number']
+                suppliers = output['supplier_code']
+                language = output["language"]
 
-            # Attach the filter criteria as attributes
-            span.set_attribute("invoices", invoices or [])
-            span.set_attribute("po_numbers", ponumbers or [])
-            span.set_attribute("supplier_codes", suppliers or [])
-                
-            df, status, f4311 = handler.get_invoice_status(invoices, suppliers, ponumbers, partial_match=False)
-            # Identify If there are any remaining PO numbers that are not processed
-            # print(f"\nDF: {df.empty}\nData: {df}\n\npo numbers: {ponumbers == None}\nf4311: {f4311}\n")
-            is_falldf = False
-            if ponumbers:
-                if not f4311:
-                    verify = GetFallbackNums(df, invoices, ponumbers)
+                # Attach the filter criteria as attributes
+                span.set_attribute("invoices", invoices or [])
+                span.set_attribute("po_numbers", ponumbers or [])
+                span.set_attribute("supplier_codes", suppliers or [])
+                    
+                df, status, f4311 = handler.get_invoice_status(invoices, suppliers, ponumbers, partial_match=False)
+                # Identify If there are any remaining PO numbers that are not processed
+                # print(f"\nDF: {df.empty}\nData: {df}\n\npo numbers: {ponumbers == None}\nf4311: {f4311}\n")
+                is_falldf = False
+                if ponumbers:
+                    if not f4311:
+                        verify = GetFallbackNums(df, invoices, ponumbers)
 
-                    if verify.is_fallback():
-                        fallPOs = verify.get_po_numbers()
-                        fallDf, _, f4311 = handler.get_invoice_status(po_number=fallPOs)
-                        is_falldf = True
+                        if verify.is_fallback():
+                            fallPOs = verify.get_po_numbers()
+                            fallDf, _, f4311 = handler.get_invoice_status(po_number=fallPOs)
+                            is_falldf = True
 
-            # Measure and record duration
-            elapsed_ms = (time.time() - start_time) * 1000
-            duration_histogram.record(elapsed_ms)
+                # Measure and record duration
+                elapsed_ms = (time.time() - start_time) * 1000
+                duration_histogram.record(elapsed_ms)
 
-            # Increment the counter by the number of rows returned (or 1 if none)
-            count = df.shape[0] if df is not None and not df.empty else 1
-            search_counter.add(count)
+                # Increment the counter by the number of rows returned (or 1 if none)
+                count = df.shape[0] if df is not None and not df.empty else 1
+                search_counter.add(count)
         # print(f"\n\nFall POs: {fallPOs} & Type: {type(fallDf)}\nFall DF: {fallDf}\n\n")
         # Persist the DataFrame
         # print(f"\n Empty: {st.session_state['result_df'].empty} and {df.empty}\n")

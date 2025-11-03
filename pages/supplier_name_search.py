@@ -86,17 +86,56 @@ st.markdown("""
         font-size: 1rem;
     }
     
-    /* Button hover effect */
+    /* Button styling */
     div.stButton > button {
         background-color: #1864ab;
-        color: white;
+        color: white !important;
         border: none;
-        transition: background-color 0.3s ease;
+        transition: all 0.3s ease;
+        position: relative;
     }
     
     div.stButton > button:hover {
         background-color: #339af0;
-        color: white;
+        color: white !important;
+        transform: translateY(-2px);
+        box-shadow: 0 4px 8px rgba(24, 100, 171, 0.3);
+    }
+    
+    div.stButton > button:active {
+        background-color: #339af0;
+        color: white !important;
+        transform: translateY(0);
+        box-shadow: 0 2px 4px rgba(24, 100, 171, 0.2);
+    }
+    
+    div.stButton > button:focus {
+        background-color: #339af0;
+        color: white !important;
+        box-shadow: 0 0 0 3px rgba(51, 154, 240, 0.3);
+    }
+    
+    /* Remove red text on click */
+    div.stButton > button p {
+        color: white !important;
+    }
+    
+    /* Loading spinner for Check Invoice Status button */
+    @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+    
+    .button-spinner {
+        display: inline-block;
+        width: 14px;
+        height: 14px;
+        border: 2px solid rgba(255, 255, 255, 0.3);
+        border-top-color: white;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+        margin-right: 8px;
+        vertical-align: middle;
     }
     
     /* Input styling */
@@ -134,7 +173,7 @@ st.markdown(f"""
     </div>
     """, unsafe_allow_html=True)
 
-@st.cache_resource(ttl=timedelta(minutes=15))
+@st.cache_resource(ttl=timedelta(minutes=15), show_spinner=False)
 def get_snowflake_connection():
     if sys.platform in ("win32", "darwin"):
         load_dotenv(os.path.join(str(root), ".env"))
@@ -183,28 +222,32 @@ def main():
     )
 
     if st.button("Check Invoice Status"):
-        if not name.strip():
-            st.warning("Please enter a supplier name.")
-            return
-        # Start a parent span for the overall search operation
-        with tracer.start_as_current_span("NameBasedSearch") as span:
-            # Attach the filter criteria as attributes
-            span.set_attribute("supplier_names", name)
-            span.set_attribute("po_numbers", po or '')
-            # Record start time
-            start_time = time.time()
 
-            sf_conn = get_snowflake_connection()
-            handler = SupplierHandler(sf_conn, QueryBuilder())
-            result, status = handler.get_supplier_name_status(name.strip(), po.strip())
+        # Show loading spinner
+        with st.spinner(""):
 
-            # Measure and record duration
-            elapsed_ms = (time.time() - start_time) * 1000
-            duration_histogram.record(elapsed_ms)
+            if not name.strip():
+                st.warning("Please enter a supplier name.")
+                return
+            # Start a parent span for the overall search operation
+            with tracer.start_as_current_span("NameBasedSearch") as span:
+                # Attach the filter criteria as attributes
+                span.set_attribute("supplier_names", name)
+                span.set_attribute("po_numbers", po or '')
+                # Record start time
+                start_time = time.time()
 
-            # Increment the counter by the number of rows returned (or 1 if none)
-            count = result.shape[0] if result is not None and not result.empty else 1
-            search_counter.add(count)
+                sf_conn = get_snowflake_connection()
+                handler = SupplierHandler(sf_conn, QueryBuilder())
+                result, status = handler.get_supplier_name_status(name.strip(), po.strip())
+
+                # Measure and record duration
+                elapsed_ms = (time.time() - start_time) * 1000
+                duration_histogram.record(elapsed_ms)
+
+                # Increment the counter by the number of rows returned (or 1 if none)
+                count = result.shape[0] if result is not None and not result.empty else 1
+                search_counter.add(count)
 
         st.session_state.result_df = result
 
