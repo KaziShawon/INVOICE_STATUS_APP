@@ -68,21 +68,21 @@ st.markdown("""
     }
     
     .header-logo img {
-        height: 80px;
+        height: 100px;
         width: auto;
     }
     
     .main-header h1 {
         color: white;
         margin: 0;
-        font-size: 2rem;
+        font-size: 2.2rem;
         font-weight: 700;
     }
     
     .main-header p {
         color: rgba(255, 255, 255, 0.9);
         margin: 0.5rem 0 0 0;
-        font-size: 1rem;
+        font-size: 1.1rem;
     }
     
     /* Button styling */
