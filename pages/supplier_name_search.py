@@ -12,7 +12,6 @@ from dotenv import load_dotenv
 from opentelemetry import trace, metrics
 from azure.monitor.opentelemetry import configure_azure_monitor
 
-from pathlib import Path
 # 1) Find project root (two levels up if running from app_pages/)
 root = Path(__file__).resolve().parent.parent
 # 2) Ensure it’s first on sys.path

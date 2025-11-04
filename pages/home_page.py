@@ -67,12 +67,17 @@ st.markdown("""
         font-size: 1.1rem;
     }
     
+    /* Feature Header */
+    .feature-header {
+        color: #135089;
+    }
+    
     /* Feature cards */
     .feature-card {
         background: #f0f4ff;
         padding: 1.5rem;
         border-radius: 8px;
-        border-left: 4px solid #1207a5;
+        border-left: 4px solid #1864ab;
         box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
         margin-bottom: 1rem;
         transition: transform 0.2s;
@@ -93,12 +98,13 @@ st.markdown("""
     }
     
     .feature-card h3 a {
-        color: #1207a5;
+        color: #1864ab;
         text-decoration: none;
     }
     
     .feature-card h3 a:hover {
-        text-decoration: underline;
+        color: #17537a;
+        text-decoration: none;
     }
     
     .feature-card p {
@@ -165,7 +171,11 @@ st.markdown(f"""
     </div>
     """, unsafe_allow_html=True)
 
-st.markdown("## Key Features")
+st.markdown(f"""
+    <div class="feature-header">
+        <h2>Key Features</h2>
+    </div>
+""", unsafe_allow_html=True)
 
 # Get base URL from query params or default
 base_url = st.query_params.get("base_url", "")
