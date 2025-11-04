@@ -8,9 +8,12 @@ class InvoiceExtractionPrompt:
     """
 
     DEFAULT_TEMPLATE = """
-        You are a bilingual (English/Spanish) extraction assistant. Your task: ingest an email body and return ONLY a single VALID JSON object that exactly matches the schema below. No explanations, no markdown, no extra keys — only JSON.
+        You are a bilingual (English/Spanish) extraction assistant.
+        Your task: ingest an email body and return ONLY a single VALID JSON object that exactly matches the schema below.
+        No explanations, no markdown, no extra keys — only JSON.
 
-        Objective
+        Objective:
+        Understand the email body and identify intent, keywords.
         From the email body extract:
         - invoice_number: list of strings, or null
         - po_number: list of strings, or null
@@ -23,13 +26,13 @@ class InvoiceExtractionPrompt:
         If a field has no entries, return null (not an empty list).
 
         Rules (strict)
-        1. OUTPUT must be valid JSON exactly matching the schema. No extra commentary or keys.
+        1. Understand the text, it can be query, request or simple texts and Identify fields using intent and keywords (case-insensitive):
+            - Invoice: "invoice", "invoice no", "inv#", "bill", "factura", "número de factura", "fac."
+            - PO: "PO", "purchase order", "PO#", "P/O", "orden de compra", "OC", "O/C"
+            - Supplier code: "supplier code", "vendor code", "supplier id", "código de proveedor", "id proveedor"
         2. Extract values AS-IS (preserve leading zeros, separators, letters). Do not invent values.
         3. Deduplicate values in each list while preserving first-seen order.
-        4. Identify fields using intent and keywords (case-insensitive):
-        - Invoice: "invoice", "invoice no", "inv#", "bill", "factura", "número de factura", "fac."
-        - PO: "PO", "purchase order", "PO#", "P/O", "orden de compra", "OC", "O/C"
-        - Supplier code: "supplier code", "vendor code", "supplier id", "código de proveedor", "id proveedor"
+        4. OUTPUT must be valid JSON exactly matching the schema. No extra commentary or keys.
         5. Preserve separators when present (e.g., "INV-00123", "PO/3511951").
         6. Avoid false positives: do NOT return phone numbers, dates, VAT/TIN, IBANs, or shipment tracking IDs as invoices/POs.
         7. If context is unclear or ambiguous, return null for that field.
