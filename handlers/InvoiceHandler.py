@@ -59,19 +59,21 @@ class InvoiceHandler:
         self,
         invoice_numbers: list[str] | None = None,
         supplier_code: list[str] | None = None,
-        po_number: list[str] | None = None
-    ) -> tuple[pd.DataFrame, str]:
+        po_number: list[str] | None = None,
+        partial_match: bool = True
+    ) -> tuple[pd.DataFrame, str, bool]:
         # Attempt to fetch invoice data from F0411
         df = self._fetch_f0411(invoice_numbers, supplier_code, po_number)
         if not df.empty:
-            return self._process_invoice_df(df)
+            summary, message = self._process_invoice_df(df)
+            return summary, message, False
 
         # If invoice data is not available, attempt PO lookup
         if po_number:
-            return self._handle_po_lookup(po_number)
+            return self._handle_po_lookup(po_number, partial_match)
 
         # Return appropriate message if no records found
-        return pd.DataFrame(), self._no_record_message(invoice_numbers, supplier_code)
+        return pd.DataFrame(), self._no_record_message(invoice_numbers, supplier_code), True
     
     def _fetch_f0411(
         self,
@@ -102,15 +104,16 @@ class InvoiceHandler:
         group_cols = [col for col in df.columns if col not in {'Open Amount', 'Gross Amount'}]
         summary = (
             df.groupby(group_cols, as_index=False, dropna=False)
-              .agg({'Open Amount': 'sum', 'Gross Amount': 'sum'})
+              .agg({'Gross Amount': 'sum'})
               .sort_values('Invoice Due Date', ascending=False, ignore_index=True)
         )
         return summary, message
 
     def _handle_po_lookup(
         self,
-        po_numbers: list[str]
-    ) -> tuple[pd.DataFrame, str]:
+        po_numbers: list[str],
+        partial_match: bool = True
+    ) -> tuple[pd.DataFrame, str, bool]:
         # --- sanitize PO numbers: keep only those convertible to int ---
         valid_po_numbers: list[int] = []
 
@@ -123,10 +126,10 @@ class InvoiceHandler:
 
         # nothing valid to look up?
         if not valid_po_numbers:
-            return pd.DataFrame(), f"No valid PO numbers found in {po_numbers}."
+            return pd.DataFrame(), f"No valid PO numbers found in {po_numbers}.", False
         
         # Run PO-level query when invoice is not found
-        query, params = self.query_builder.invoice_f4311_query(self.world_company_codes, self.e1_company_codes, valid_po_numbers)
+        query, params = self.query_builder.invoice_f4311_query(self.world_company_codes, self.e1_company_codes, valid_po_numbers, partial_match)
         records = self.sf_conn.execute_query(query, params) or []
 
         # Remove duplicates while maintaining order
@@ -134,7 +137,7 @@ class InvoiceHandler:
 
         # Handle no records found
         if not unique_records:
-            return pd.DataFrame(), f"PO Number(s): {valid_po_numbers} is not found."
+            return pd.DataFrame(), f"PO Number(s): {valid_po_numbers} is not found.", False
 
         # Multiple records: return as DataFrame with empty message
         if len(unique_records) > 1:
@@ -143,11 +146,12 @@ class InvoiceHandler:
                     unique_records,
                     columns=['Company', 'PO Type', 'PO Number', 'PO Description', 'Invoice Status']
                 ),
-                ''
+                '',
+                True
             )
 
         # Single record: generate message for that PO
-        return pd.DataFrame(), StatusTextGenerator.for_po(unique_records[0], valid_po_numbers)
+        return pd.DataFrame(), StatusTextGenerator.for_po(unique_records[0], valid_po_numbers), False
 
     def _no_record_message(
         self,
