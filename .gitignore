@@ -11,3 +11,4 @@
 .python-version
 piprequirements.txt
 **.ipynb_checkpoints
+notebooks/tangle_data_vals.ipynb
