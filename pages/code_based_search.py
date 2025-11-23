@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import time
 import base64
@@ -192,6 +193,30 @@ def get_snowflake_connection():
         )
     return sf_conn
 
+def extract_unique_emails(df: pd.DataFrame, column: str = "Supplier Emails") -> list[str]:
+    """Extract unique emails from comma-separated column values."""
+    if column not in df.columns:
+        return []
+    emails = (
+        df[column]
+        .dropna()
+        .str.split(",")
+        .explode()
+        .str.strip()
+        .loc[lambda x: x != ""]
+        .unique()
+        .tolist()
+    )
+    return sorted(emails)
+
+
+def filter_by_email(df: pd.DataFrame, selected_emails: list[str], column: str = "Supplier Emails") -> pd.DataFrame:
+    """Filter dataframe rows containing any of the selected emails."""
+    if not selected_emails or column not in df.columns:
+        return df
+    pattern = "|".join(map(re.escape, selected_emails))
+    return df[df[column].str.contains(pattern, na=False)]
+
 def main():
     # Get global tracer for spans
     tracer = trace.get_tracer(__name__)
@@ -293,6 +318,17 @@ def main():
             sel = st.multiselect("Choose company", opts)
             if sel:
                 st.dataframe(fil_df[fil_df["Gildan's Company Name"].isin(sel)])
+    
+        # Email filter
+        st.subheader("Filter by Supplier Email")
+        if st.checkbox("Enable Email Filter"):
+            email_opts = extract_unique_emails(fil_df)
+            if email_opts:
+                sel_emails = st.multiselect("Choose email(s)", email_opts)
+                if sel_emails:
+                    st.dataframe(filter_by_email(fil_df, sel_emails))
+            else:
+                st.info("No email addresses found in results.")
 
     if st.button("Refresh App"):
         for key in list(st.session_state.keys()):

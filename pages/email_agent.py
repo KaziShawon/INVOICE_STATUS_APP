@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import time
 import base64
@@ -13,7 +14,7 @@ from azure.monitor.opentelemetry import configure_azure_monitor
 
 # 1) Find project root (two levels up if running from app_pages/)
 root = Path(__file__).resolve().parent.parent
-# 2) Ensure it’s first on sys.path
+# 2) Ensure it's first on sys.path
 sys.path.insert(0, str(root))
 
 from parser import ParserAgent
@@ -26,6 +27,33 @@ from llama_index.llms.azure_openai import AzureOpenAI
 
 # bootstrap OTEL with page‐specific instance_id
 OTelConfigurator.init("email_parser_agent")
+
+
+# --- Email Filter Helper Functions ---
+def extract_unique_emails(df: pd.DataFrame, column: str = "Supplier Emails") -> list[str]:
+    """Extract unique emails from comma-separated column values."""
+    if column not in df.columns:
+        return []
+    emails = (
+        df[column]
+        .dropna()
+        .str.split(",")
+        .explode()
+        .str.strip()
+        .loc[lambda x: x != ""]
+        .unique()
+        .tolist()
+    )
+    return sorted(emails)
+
+
+def filter_by_email(df: pd.DataFrame, selected_emails: list[str], column: str = "Supplier Emails") -> pd.DataFrame:
+    """Filter dataframe rows containing any of the selected emails."""
+    if not selected_emails or column not in df.columns:
+        return df
+    pattern = "|".join(map(re.escape, selected_emails))
+    return df[df[column].str.contains(pattern, na=False)]
+
 
 # Function to convert SVG to base64
 def get_base64_svg(svg_path):
@@ -232,6 +260,38 @@ def format_df_for_email(df: pd.DataFrame, language: str) -> str:
         md_table = df.to_markdown(index=False)
 
     return md_table
+
+
+def generate_email_response(result_df: pd.DataFrame, fall_df: pd.DataFrame, language: str, f4311: bool) -> str:
+    """Generate email response body from dataframes."""
+    greet = "Estimado/a Cliente,\n\n" if language == "spanish" else "Dear Client,\n\n"
+    
+    if fall_df.empty:
+        if not result_df.empty:
+            header = header_for_email(language=language, fallback=f4311)
+            markdown_df = format_df_for_email(result_df.copy(), language)
+            return greet + header + markdown_df
+    else:
+        if not result_df.empty:
+            fall_header = header_for_email(language=language, fallback=True)
+            inv_header = header_for_email(language=language, fallback=False)
+            inv_markdown_df = format_df_for_email(result_df.copy(), language)
+            po_markdown_df = format_df_for_email(fall_df.copy(), language)
+            return (
+                f"{greet}"
+                f"{fall_header}"
+                f"{inv_markdown_df}\n"
+                f"<br>\n\n"
+                f"{inv_header}"
+                f"{po_markdown_df}"
+            )
+        else:
+            fall_header = header_for_email(language=language, fallback=True)
+            po_markdown_df = format_df_for_email(fall_df.copy(), language)
+            return greet + fall_header + po_markdown_df
+    
+    return ""
+
     
 def main():
     # Get global tracer for spans
@@ -251,8 +311,15 @@ def main():
         description="Duration of Email Parser Search in milliseconds"
     )
 
-    st.session_state["result_df"] = pd.DataFrame()
-    st.session_state["fall_df"] = pd.DataFrame()
+    # Initialize session state
+    if "result_df" not in st.session_state:
+        st.session_state["result_df"] = pd.DataFrame()
+    if "fall_df" not in st.session_state:
+        st.session_state["fall_df"] = pd.DataFrame()
+    if "f4311" not in st.session_state:
+        st.session_state["f4311"] = False
+    if "selected_emails" not in st.session_state:
+        st.session_state["selected_emails"] = []
 
     email_content = st.text_area(
         "Paste your email content:",
@@ -275,6 +342,9 @@ def main():
     parser = ParserAgent(llm=llm)
 
     if st.button("Check Invoice Status"):
+        # Reset filter on new search
+        st.session_state["selected_emails"] = []
+        
         # Show loading spinner
         with st.spinner(""):
             # Record start time
@@ -287,7 +357,6 @@ def main():
             st.session_state.email_content = email_content
             # parser email action
             output, log_id, timings, tokens = parser.parse_email(email_body=st.session_state.email_content)
-            # print(f"\n\nParser Output: {output}\n\n")
             if not output or all(output.get(k) is None for k in ["invoice_number", "po_number", "supplier_code"]):
                 st.warning("Please enter email body containing Invoice Numbers / PO Number / Supplier Code")
                 return
@@ -304,8 +373,6 @@ def main():
                 span.set_attribute("supplier_codes", suppliers or [])
                     
                 df, status, f4311 = handler.get_invoice_status(invoices, suppliers, ponumbers, partial_match=False)
-                # Identify If there are any remaining PO numbers that are not processed
-                # print(f"\nDF: {df.empty}\nData: {df}\n\npo numbers: {ponumbers == None}\nf4311: {f4311}\n")
                 is_falldf = False
                 if ponumbers:
                     if not f4311:
@@ -323,73 +390,91 @@ def main():
                 # Increment the counter by the number of rows returned (or 1 if none)
                 count = df.shape[0] if df is not None and not df.empty else 1
                 search_counter.add(count)
-        # print(f"\n\nFall POs: {fallPOs} & Type: {type(fallDf)}\nFall DF: {fallDf}\n\n")
-        # Persist the DataFrame
-        # print(f"\n Empty: {st.session_state['result_df'].empty} and {df.empty}\n")
-        # print(f"\ndf: {df}\n")
+
+        # Persist data to session state
         st.session_state["language"] = language
+        st.session_state["status"] = status
+        st.session_state["f4311"] = f4311
+        st.session_state["log_id"] = log_id
+        
         if not df.empty:
             st.session_state["result_df"] = df
+        else:
+            st.session_state["result_df"] = pd.DataFrame()
+            
         if f4311 and is_falldf:
             if not fallDf.empty:
                 st.session_state["fall_df"] = fallDf
+            else:
+                st.session_state["fall_df"] = pd.DataFrame()
+        else:
+            st.session_state["fall_df"] = pd.DataFrame()
 
-        if st.session_state["result_df"].empty and st.session_state["fall_df"].empty:
+    # Display results if available
+    result_df = st.session_state.get("result_df", pd.DataFrame())
+    fall_df = st.session_state.get("fall_df", pd.DataFrame())
+    language = st.session_state.get("language", "english")
+    status = st.session_state.get("status", "")
+    f4311 = st.session_state.get("f4311", False)
+
+    if result_df.empty and fall_df.empty:
+        if "language" in st.session_state:
             st.write("No Invoice Data is Found")
-            return
+        return
 
-        if isinstance(status, str):
-            st.write(status)
+    if isinstance(status, str) and status:
+        st.write(status)
+
+    # --- Email Filter Section ---
+    display_result_df = result_df.copy()
+    display_fall_df = fall_df.copy()
+    
+    email_opts = extract_unique_emails(result_df)
+    if email_opts:
+        st.subheader("Filter by Supplier Email")
+        selected_emails = st.multiselect(
+            "Choose email(s) to filter results",
+            email_opts,
+            default=st.session_state.get("selected_emails", []),
+            key="email_filter"
+        )
+        st.session_state["selected_emails"] = selected_emails
         
-        if st.session_state["language"] == "spanish":
-            greet = "Estimado/a Cliente,\n\n"
+        if selected_emails:
+            display_result_df = filter_by_email(result_df, selected_emails)
+
+    # Display DataFrames
+    if fall_df.empty:
+        if not display_result_df.empty:
+            st.dataframe(display_result_df)
+    else:
+        if not display_result_df.empty:
+            st.write("Result Collected from the Invoice Numbers")
+            st.dataframe(display_result_df)
+        st.write("Result Collected from the PO Numbers")
+        st.dataframe(display_fall_df)
+
+    # Generate and display email response (using filtered data)
+    reply_body = generate_email_response(display_result_df, display_fall_df, language, f4311)
+    if reply_body:
+        st.header("Email Response", divider=True)
+        if "<br>" in reply_body:
+            st.markdown(reply_body, unsafe_allow_html=True)
         else:
-            greet = "Dear Client,\n\n"
-
-        if st.session_state["fall_df"].empty:
-            # Show raw DataFrame in UI
-            if not st.session_state["result_df"].empty:
-                st.dataframe(st.session_state["result_df"])
-                if not f4311:
-                    header = header_for_email(language=st.session_state["language"])
-                else:
-                    header = header_for_email(language=st.session_state["language"], fallback=True)
-
-                # Automatically build & show the reply whenever df is present
-                markdown_df = format_df_for_email(st.session_state["result_df"], st.session_state["language"])
-                st.header("Email Response", divider=True)
-                reply_body = greet + header + markdown_df
-                st.markdown(reply_body)
-        else:
-            if not st.session_state["result_df"].empty:
-                st.write("Result Collected from the Invoice Numbers")
-                st.dataframe(st.session_state["result_df"])
-                st.write("Result Collected from the PO Numbers")
-                st.dataframe(st.session_state["fall_df"])
-                # Need create header and markdown DF according to language and fallback logic
-                if not st.session_state["result_df"].empty:
-                    fall_header = header_for_email(language=st.session_state["language"], fallback=True)
-                    inv_header = header_for_email(language=st.session_state["language"], fallback=False)
-                    inv_markdown_df = format_df_for_email(st.session_state["result_df"], st.session_state["language"])
-                    po_markdown_df = format_df_for_email(st.session_state["fall_df"], st.session_state["language"])
-                    st.header("Email Response", divider=True)
-                    reply_body = (
-                        f"{greet}"
-                        f"{fall_header}"
-                        f"{inv_markdown_df}\n"
-                        f"<br>\n\n"
-                        f"{inv_header}"
-                        f"{po_markdown_df}"
-                    )
-                    st.markdown(reply_body, unsafe_allow_html=True)
-                else:
-                    fall_header = header_for_email(language=st.session_state["language"], fallback=True)
-                    po_markdown_df = format_df_for_email(st.session_state["fall_df"], st.session_state["language"])
-                    st.header("Email Response", divider=True)
-                    reply_body = greet + fall_header + po_markdown_df
-                    st.markdown(reply_body)
-
-        sf_conn.log_to_SF(log_id, st.session_state.email_content, reply_body, output, timings, tokens)
+            st.markdown(reply_body)
+        
+        # Log to Snowflake (only on initial search, not on filter change)
+        if "log_id" in st.session_state and st.session_state.get("_logged") != st.session_state["log_id"]:
+            sf_conn = get_snowflake_connection()
+            sf_conn.log_to_SF(
+                st.session_state["log_id"],
+                st.session_state.email_content,
+                reply_body,
+                {},  # output already logged
+                {},  # timings
+                {}   # tokens
+            )
+            st.session_state["_logged"] = st.session_state["log_id"]
 
     if st.button("Refresh App"):
         for key in list(st.session_state.keys()):
