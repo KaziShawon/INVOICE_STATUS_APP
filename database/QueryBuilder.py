@@ -138,12 +138,13 @@ class QueryBuilder:
         return final_query, params
     
     @staticmethod
-    def supplier_emails_query(supplier_codes):
+    def supplier_emails_query(supplier_codes, use_f4311=False):
         """
         Query to extract email addresses for given supplier codes from both databases.
         
         Args:
             supplier_codes: List of supplier codes (integers)
+            use_f4311: Boolean to determine if querying from F4311 table (default: False)
             
         Returns:
             tuple: (query string, parameters list)
@@ -153,37 +154,72 @@ class QueryBuilder:
         
         supplier_placeholders = ", ".join(["%s"] * len(supplier_codes))
         
-        query = f"""
-            SELECT DISTINCT
-                WORLD_F0111.WWAN8 AS "Supplier Code",
-                WORLD_F0101.ABALPH AS "Supplier Name",
-                WORLD_F0111.WWIDLN AS "ID Line Number",
-                WORLD_F0111.WWMLNM AS "Email Address",
-                WORLD_F0111.WWTYC AS "Type Code"
-            FROM WORLD_PRODUCTION.WORLD.F0111 AS WORLD_F0111
-            INNER JOIN WORLD_PRODUCTION.WORLD.F0101 AS WORLD_F0101
-                ON WORLD_F0111.WWAN8 = WORLD_F0101.ABAN8
-            WHERE 
-                WORLD_F0111.WWAN8 IN ({supplier_placeholders})
-                AND WORLD_F0111.WWTYC = '@'
-            
-            UNION ALL
-            
-            SELECT DISTINCT
-                E1_F0111.WWAN8 AS "Supplier Code",
-                E1_F0101.ABALPH AS "Supplier Name",
-                E1_F0111.WWIDLN AS "ID Line Number",
-                E1_F0111.WWMLNM AS "Email Address",
-                E1_F0111.WWTYC AS "Type Code"
-            FROM E1_PRODUCTION.E1.F0111 AS E1_F0111
-            INNER JOIN E1_PRODUCTION.E1.F0101 AS E1_F0101
-                ON E1_F0111.WWAN8 = E1_F0101.ABAN8
-            WHERE 
-                E1_F0111.WWAN8 IN ({supplier_placeholders})
-                AND E1_F0111.WWTYC = '@'
-            
-            ORDER BY "Supplier Code", "ID Line Number"
-        """
+        if use_f4311:
+            # Query from F4311 table
+            query = f"""
+                SELECT DISTINCT
+                    F4311.PDAN8 AS "Supplier Code",
+                    F0111.WWMLNM AS "Email Address",
+                    F0101.ABALPH AS "Supplier Name"
+                FROM WORLD_PRODUCTION.WORLD.F4311 AS F4311
+                LEFT JOIN WORLD_PRODUCTION.WORLD.F0111 AS F0111
+                    ON F4311.PDAN8 = F0111.WWAN8
+                    AND F0111.WWTYC = '@'
+                LEFT JOIN WORLD_PRODUCTION.WORLD.F0101 AS F0101
+                    ON F4311.PDAN8 = F0101.ABAN8
+                WHERE 
+                    F4311.PDAN8 IN ({supplier_placeholders})
+                
+                UNION ALL
+
+                SELECT DISTINCT
+                    F4311.PDAN8 AS "Supplier Code",
+                    F0111.WWMLNM AS "Email Address",
+                    F0101.ABALPH AS "Supplier Name"
+                FROM E1_PRODUCTION.E1.F4311 AS F4311
+                LEFT JOIN E1_PRODUCTION.E1.F0111 AS F0111
+                    ON F4311.PDAN8 = F0111.WWAN8
+                    AND F0111.WWTYC = '@'
+                LEFT JOIN E1_PRODUCTION.E1.F0101 AS F0101
+                    ON F4311.PDAN8 = F0101.ABAN8
+                WHERE 
+                    F4311.PDAN8 IN ({supplier_placeholders})
+       
+                ORDER BY "Supplier Code"
+            """
+        else:
+            # Query from F0111 table directly
+            query = f"""
+                SELECT DISTINCT
+                    WORLD_F0111.WWAN8 AS "Supplier Code",
+                    WORLD_F0101.ABALPH AS "Supplier Name",
+                    WORLD_F0111.WWIDLN AS "ID Line Number",
+                    WORLD_F0111.WWMLNM AS "Email Address",
+                    WORLD_F0111.WWTYC AS "Type Code"
+                FROM WORLD_PRODUCTION.WORLD.F0111 AS WORLD_F0111
+                INNER JOIN WORLD_PRODUCTION.WORLD.F0101 AS WORLD_F0101
+                    ON WORLD_F0111.WWAN8 = WORLD_F0101.ABAN8
+                WHERE 
+                    WORLD_F0111.WWAN8 IN ({supplier_placeholders})
+                    AND WORLD_F0111.WWTYC = '@'
+                
+                UNION ALL
+                
+                SELECT DISTINCT
+                    E1_F0111.WWAN8 AS "Supplier Code",
+                    E1_F0101.ABALPH AS "Supplier Name",
+                    E1_F0111.WWIDLN AS "ID Line Number",
+                    E1_F0111.WWMLNM AS "Email Address",
+                    E1_F0111.WWTYC AS "Type Code"
+                FROM E1_PRODUCTION.E1.F0111 AS E1_F0111
+                INNER JOIN E1_PRODUCTION.E1.F0101 AS E1_F0101
+                    ON E1_F0111.WWAN8 = E1_F0101.ABAN8
+                WHERE 
+                    E1_F0111.WWAN8 IN ({supplier_placeholders})
+                    AND E1_F0111.WWTYC = '@'
+                
+                ORDER BY "Supplier Code", "ID Line Number"
+            """
         
         # Parameters: supplier codes appear twice (once per UNION query)
         params = supplier_codes + supplier_codes
@@ -213,6 +249,7 @@ class QueryBuilder:
                 F4311.PDCO AS "Company",
                 F4311.PDDCTO AS "PO Type",
                 F4311.PDDOCO AS "PO Number",
+                F4311.PDAN8 AS "Supplier Code",
                 CONCAT_WS(' ', COALESCE(F4311.PDDSC1, ''), COALESCE(F4311.PDDSC2, '')) AS "PO Description",
                 CASE 
                     WHEN PDLTTR = 220 AND PDNXTR = 240 THEN '(Pending first approval) — The order is open'

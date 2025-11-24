@@ -120,7 +120,7 @@ class InvoiceHandler:
         
         return invoice_df, email_df
     
-    def _fetch_supplier_emails(self, supplier_codes: list) -> pd.DataFrame:
+    def _fetch_supplier_emails(self, supplier_codes: list, use_f4311=False) -> pd.DataFrame:
         """
         Fetch email addresses for given supplier codes.
         
@@ -134,7 +134,7 @@ class InvoiceHandler:
         if not supplier_codes:
             return pd.DataFrame()
         
-        query, params = self.query_builder.supplier_emails_query(supplier_codes)
+        query, params = self.query_builder.supplier_emails_query(supplier_codes, use_f4311)
         if not query:
             return pd.DataFrame()
         
@@ -158,7 +158,7 @@ class InvoiceHandler:
         if invoice_df.empty or 'Supplier Code' not in invoice_df.columns:
             return invoice_df
         
-        if email_df.empty:
+        if email_df.empty or 'Email Address' not in email_df.columns:
             invoice_df['Supplier Emails'] = None
             return invoice_df
         
@@ -228,14 +228,21 @@ class InvoiceHandler:
             return pd.DataFrame(), f"PO Number(s): {valid_po_numbers} is not found.", False
 
         if len(unique_records) > 1:
-            return (
-                pd.DataFrame(
-                    unique_records,
-                    columns=['Company', 'PO Type', 'PO Number', 'PO Description', 'Invoice Status']
-                ),
-                '',
-                True
-            )
+            # Fetch emails for suppliers in results
+            email_df = pd.DataFrame()
+
+            f4311_df = pd.DataFrame(
+                        unique_records,
+                        columns=['Company', 'PO Type', 'PO Number', 'Supplier Code', 'PO Description', 'Invoice Status']
+                    )
+            
+            if not f4311_df.empty and 'Supplier Code' in f4311_df.columns:
+                supplier_codes_list = f4311_df['Supplier Code'].dropna().unique().tolist()
+                if supplier_codes_list:
+                    email_df = self._fetch_supplier_emails(supplier_codes_list, use_f4311=True)
+                    f4311_df = self._merge_supplier_emails(f4311_df, email_df)
+            
+            return f4311_df, '', True
 
         return pd.DataFrame(), StatusTextGenerator.for_po(unique_records[0], valid_po_numbers), False
 

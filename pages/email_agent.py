@@ -34,6 +34,7 @@ def extract_unique_emails(df: pd.DataFrame, column: str = "Supplier Emails") -> 
     """Extract unique emails from comma-separated column values."""
     if column not in df.columns:
         return []
+    
     emails = (
         df[column]
         .dropna()
@@ -357,6 +358,11 @@ def main():
             st.session_state.email_content = email_content
             # parser email action
             output, log_id, timings, tokens = parser.parse_email(email_body=st.session_state.email_content)
+
+            st.session_state["output"] = output
+            st.session_state["timings"] = timings
+            st.session_state["tokens"] = tokens
+
             if not output or all(output.get(k) is None for k in ["invoice_number", "po_number", "supplier_code"]):
                 st.warning("Please enter email body containing Invoice Numbers / PO Number / Supplier Code")
                 return
@@ -429,9 +435,20 @@ def main():
     display_result_df = result_df.copy()
     display_fall_df = fall_df.copy()
     
-    email_opts = extract_unique_emails(result_df)
+    # Extract emails from both dataframes
+    email_opts_result = extract_unique_emails(result_df)
+    email_opts_fall = extract_unique_emails(fall_df)
+    email_opts = sorted(set(email_opts_result + email_opts_fall))
+
+    total_rows = result_df.shape[0] + fall_df.drop_duplicates(subset=['PO Number']).shape[0]
+    show_all = total_rows <= 30
+
     if email_opts:
         st.subheader("Filter by Supplier Email")
+
+        if not show_all:
+            st.warning(f"⚠️ Long list of records found. Please select email(s) to filter.")
+
         selected_emails = st.multiselect(
             "Choose email(s) to filter results",
             email_opts,
@@ -442,39 +459,49 @@ def main():
         
         if selected_emails:
             display_result_df = filter_by_email(result_df, selected_emails)
+            display_fall_df = filter_by_email(fall_df, selected_emails)
+        elif not show_all:
+            # More than 30 rows and no selection - show empty
+            display_result_df = pd.DataFrame()
+            display_fall_df = pd.DataFrame()
 
     # Display DataFrames
-    if fall_df.empty:
+    if not display_result_df.empty or not display_fall_df.empty:
+        # Show result_df
         if not display_result_df.empty:
+            if not fall_df.empty:
+                st.write("Result Collected from the Invoice Numbers")
             st.dataframe(display_result_df)
-    else:
-        if not display_result_df.empty:
-            st.write("Result Collected from the Invoice Numbers")
-            st.dataframe(display_result_df)
-        st.write("Result Collected from the PO Numbers")
-        st.dataframe(display_fall_df)
-
-    # Generate and display email response (using filtered data)
-    reply_body = generate_email_response(display_result_df, display_fall_df, language, f4311)
-    if reply_body:
-        st.header("Email Response", divider=True)
-        if "<br>" in reply_body:
-            st.markdown(reply_body, unsafe_allow_html=True)
-        else:
-            st.markdown(reply_body)
         
-        # Log to Snowflake (only on initial search, not on filter change)
-        if "log_id" in st.session_state and st.session_state.get("_logged") != st.session_state["log_id"]:
-            sf_conn = get_snowflake_connection()
-            sf_conn.log_to_SF(
-                st.session_state["log_id"],
-                st.session_state.email_content,
-                reply_body,
-                {},  # output already logged
-                {},  # timings
-                {}   # tokens
-            )
-            st.session_state["_logged"] = st.session_state["log_id"]
+        # Show fall_df
+        if not display_fall_df.empty:
+            st.write("Result Collected from the PO Numbers")
+            st.dataframe(display_fall_df)
+
+        # Generate and display email response (using filtered data)
+        reply_body = generate_email_response(display_result_df, display_fall_df, language, f4311)
+        if reply_body:
+            st.header("Email Response", divider=True)
+            if "<br>" in reply_body:
+                st.markdown(reply_body, unsafe_allow_html=True)
+            else:
+                st.markdown(reply_body)
+            
+            # Log to Snowflake (only on initial search, not on filter change)
+            if "log_id" in st.session_state and st.session_state.get("_logged") != st.session_state["log_id"]:
+                sf_conn = get_snowflake_connection()
+                sf_conn.log_to_SF(
+                    st.session_state["log_id"],
+                    st.session_state.get("email_content", ""),
+                    reply_body,
+                    st.session_state.get("output", {}),
+                    st.session_state.get("timings", {}),
+                    st.session_state.get("tokens", {})
+                )
+                st.session_state["_logged"] = st.session_state["log_id"]
+
+    elif not show_all and not st.session_state.get("selected_emails"):
+        st.info("Please select email(s) to view results and generate response.")
 
     if st.button("Refresh App"):
         for key in list(st.session_state.keys()):
