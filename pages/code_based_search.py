@@ -26,11 +26,10 @@ from handlers.InvoiceHandler import InvoiceHandler
 # bootstrap OTEL with page‐specific instance_id
 OTelConfigurator.init("code_based_search")
 
-# Function to convert SVG to base64
-def get_base64_svg(svg_path):
-    with open(svg_path, "r") as f:
-        svg_content = f.read()
-    return base64.b64encode(svg_content.encode()).decode()
+# Function to convert image to base64 (SVG or PNG)
+def get_base64_image(image_path):
+    with open(image_path, "rb") as f:
+        return base64.b64encode(f.read()).decode()
 
 # Custom CSS for Gildan branding
 st.markdown("""
@@ -69,7 +68,7 @@ st.markdown("""
     }
     
     .header-logo img {
-        height: 100px;
+        height: 150px;
         width: auto;
     }
     
@@ -151,13 +150,17 @@ st.markdown("""
     """, unsafe_allow_html=True)
 
 # Header with Gildan branding and logo
-logo_path = Path(__file__).resolve().parent.parent / "assets" / "g_logo_w3c_clean.svg"
+logo_path = Path(__file__).resolve().parent.parent / "assets" / "gildan_logo_hires.png"
 logo_html = ""
 
 try:
     if logo_path.exists():
-        svg_base64 = get_base64_svg(logo_path)
-        logo_html = f'<img src="data:image/svg+xml;base64,{svg_base64}" alt="Gildan">'
+        if logo_path.suffix.lower() == '.svg':
+            img_base64 = get_base64_image(logo_path)
+            logo_html = f'<img src="data:image/svg+xml;base64,{img_base64}" alt="Gildan">'
+        elif logo_path.suffix.lower() == '.png':
+            img_base64 = get_base64_image(logo_path)
+            logo_html = f'<img src="data:image/png;base64,{img_base64}" alt="Gildan">'
 except Exception as e:
     pass
 
