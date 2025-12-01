@@ -5,11 +5,13 @@ from dataclasses import dataclass
 # Immutable class to hold constant invoice statuses
 @dataclass(frozen=True)
 class InvoiceStatus:
+    """Immutable class to hold constant invoice statuses."""
     FULLY_PAID: str = 'paid'
     PARTIALLY_PAID_KEYWORD: str = 'paid'  # used for fuzzy matching paid status
 
-# Helper class to generate human-readable payment status messages
 class StatusTextGenerator:
+    """Helper class to generate human-readable payment status messages."""
+
     @staticmethod
     def for_invoices(
         unique_numbers: list[str],
@@ -62,11 +64,24 @@ class InvoiceHandler:
         po_number: list[str] | None = None,
         partial_match: bool = True
     ) -> tuple[pd.DataFrame, str, bool]:
+        """
+        Get invoice status with supplier email information.
+        
+        Args:
+            invoice_numbers: List of invoice numbers (partial match supported)
+            supplier_code: List of supplier codes (exact match)
+            po_number: List of PO numbers (partial match supported)
+            partial_match: Flag for PO lookup matching
+            
+        Returns:
+            tuple: (DataFrame with 'Supplier Emails' column, status message, is_po_lookup flag)
+        """
         # Attempt to fetch invoice data from F0411
-        df = self._fetch_f0411(invoice_numbers, supplier_code, po_number)
+        df, email_df = self._fetch_f0411(invoice_numbers, supplier_code, po_number)
         if not df.empty:
             summary, message = self._process_invoice_df(df)
-            return summary, message, False
+            summary_with_emails = self._merge_supplier_emails(summary, email_df)
+            return summary_with_emails, message, False
 
         # If invoice data is not available, attempt PO lookup
         if po_number:
@@ -80,8 +95,13 @@ class InvoiceHandler:
         invoice_numbers: list[str] | None = None,
         supplier_codes: list[str] | None = None,
         po_numbers: list[str] | None = None
-    ) -> pd.DataFrame:
-        # Build and run the F0411 query
+    ) -> tuple[pd.DataFrame, pd.DataFrame]:
+        """
+        Fetch invoice data and supplier emails.
+        
+        Returns:
+            tuple: (invoice_df, email_df)
+        """
         query, params = self.query_builder.invoice_f0411_query(
             self.world_company_codes,
             self.e1_company_codes,
@@ -89,7 +109,75 @@ class InvoiceHandler:
             supplier_codes,
             po_numbers
         )
+        invoice_df = self.sf_conn.import_df_from_SF_query(query, params)
+        
+        # Fetch emails for suppliers in results
+        email_df = pd.DataFrame()
+        if not invoice_df.empty and 'Supplier Code' in invoice_df.columns:
+            supplier_codes_list = invoice_df['Supplier Code'].dropna().unique().tolist()
+            if supplier_codes_list:
+                email_df = self._fetch_supplier_emails(supplier_codes_list)
+        
+        return invoice_df, email_df
+    
+    def _fetch_supplier_emails(self, supplier_codes: list, use_f4311=False) -> pd.DataFrame:
+        """
+        Fetch email addresses for given supplier codes.
+        
+        Args:
+            supplier_codes: List of supplier codes
+            
+        Returns:
+            DataFrame with columns: Supplier Code, Supplier Name, ID Line Number, 
+                                   Email Address, Type Code
+        """
+        if not supplier_codes:
+            return pd.DataFrame()
+        
+        query, params = self.query_builder.supplier_emails_query(supplier_codes, use_f4311)
+        if not query:
+            return pd.DataFrame()
+        
         return self.sf_conn.import_df_from_SF_query(query, params)
+    
+    def _merge_supplier_emails(
+        self,
+        invoice_df: pd.DataFrame,
+        email_df: pd.DataFrame
+    ) -> pd.DataFrame:
+        """
+        Merge supplier email information into invoice dataframe.
+        
+        Args:
+            invoice_df: DataFrame containing invoice records
+            email_df: DataFrame containing email records
+            
+        Returns:
+            DataFrame with 'Supplier Emails' column (comma-separated emails)
+        """
+        if invoice_df.empty or 'Supplier Code' not in invoice_df.columns:
+            return invoice_df
+        
+        if email_df.empty or 'Email Address' not in email_df.columns:
+            invoice_df['Supplier Emails'] = None
+            return invoice_df
+        
+        # Aggregate emails per supplier (comma-separated)
+        email_agg = (
+            email_df.groupby('Supplier Code')['Email Address']
+            .apply(lambda x: ', '.join(x.dropna().unique()))
+            .reset_index()
+            .rename(columns={'Email Address': 'Supplier Emails'})
+        )
+        
+        # Merge emails into invoice dataframe
+        result_df = invoice_df.merge(
+            email_agg,
+            on='Supplier Code',
+            how='left'
+        )
+        
+        return result_df
 
     def _process_invoice_df(
         self,
@@ -114,43 +202,48 @@ class InvoiceHandler:
         po_numbers: list[str],
         partial_match: bool = True
     ) -> tuple[pd.DataFrame, str, bool]:
-        # --- sanitize PO numbers: keep only those convertible to int ---
+        """Handle PO lookup when invoice is not found."""
         valid_po_numbers: list[int] = []
 
         for n in po_numbers:
             try:
                 valid_po_numbers.append(int(n))
             except (TypeError, ValueError):
-                # drop anything not an integer-like string
                 continue
 
-        # nothing valid to look up?
         if not valid_po_numbers:
             return pd.DataFrame(), f"No valid PO numbers found in {po_numbers}.", False
-        
-        # Run PO-level query when invoice is not found
-        query, params = self.query_builder.invoice_f4311_query(self.world_company_codes, self.e1_company_codes, valid_po_numbers, partial_match)
+
+        query, params = self.query_builder.invoice_f4311_query(
+            self.world_company_codes,
+            self.e1_company_codes,
+            valid_po_numbers,
+            partial_match
+        )
         records = self.sf_conn.execute_query(query, params) or []
 
-        # Remove duplicates while maintaining order
         unique_records = list(dict.fromkeys(records))
 
-        # Handle no records found
         if not unique_records:
             return pd.DataFrame(), f"PO Number(s): {valid_po_numbers} is not found.", False
 
-        # Multiple records: return as DataFrame with empty message
         if len(unique_records) > 1:
-            return (
-                pd.DataFrame(
-                    unique_records,
-                    columns=['Company', 'PO Type', 'PO Number', 'PO Description', 'Invoice Status']
-                ),
-                '',
-                True
-            )
+            # Fetch emails for suppliers in results
+            email_df = pd.DataFrame()
 
-        # Single record: generate message for that PO
+            f4311_df = pd.DataFrame(
+                        unique_records,
+                        columns=['Company', 'PO Type', 'PO Number', 'Supplier Code', 'PO Description', 'Invoice Status']
+                    )
+            
+            if not f4311_df.empty and 'Supplier Code' in f4311_df.columns:
+                supplier_codes_list = f4311_df['Supplier Code'].dropna().unique().tolist()
+                if supplier_codes_list:
+                    email_df = self._fetch_supplier_emails(supplier_codes_list, use_f4311=True)
+                    f4311_df = self._merge_supplier_emails(f4311_df, email_df)
+            
+            return f4311_df, '', True
+
         return pd.DataFrame(), StatusTextGenerator.for_po(unique_records[0], valid_po_numbers), False
 
     def _no_record_message(
@@ -158,7 +251,7 @@ class InvoiceHandler:
         invoice_numbers: list[str] | None = None,
         supplier_code: list[str] | None = None
     ) -> str:
-        # Tailored message depending on which inputs were provided
+        """Generate message when no records are found."""
         if invoice_numbers and not supplier_code:
             return f"There is no record with this invoice: {invoice_numbers}."
         if invoice_numbers and supplier_code:
