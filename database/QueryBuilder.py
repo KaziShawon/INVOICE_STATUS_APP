@@ -1,7 +1,7 @@
 class QueryBuilder:
 
     @staticmethod
-    def invoice_f0411_query(world_company_codes, e1_company_codes ,invoice_numbers=None, supplier_codes=None, po_numbers=None):
+    def invoice_f0411_query(world_company_codes, e1_company_codes, invoice_numbers=None, supplier_codes=None, po_numbers=None):
         # Invoice number clause
         if invoice_numbers and isinstance(invoice_numbers, list):
             invoice_patterns = [f"%{num}%" for num in invoice_numbers]
@@ -73,8 +73,6 @@ class QueryBuilder:
                     AND F0411.RPDCT = PD.RNDCT
                     AND F0411.RPSFX = PD.RNSFX
 
-                {world_check_join}
-
                 WHERE
                     {po_clause}
                     {supplier_clause}
@@ -105,18 +103,20 @@ class QueryBuilder:
             invoice_clause=invoice_clause,
             po_clause=po_clause,
             company_clause=world_clause,
-            world_check_join="",
             world_check_filter=""
         ))
         params.extend(base_params + invoice_params + world_company_codes)
 
-        # E1_PRODUCTION query block
+        # E1_PRODUCTION query block with NOT EXISTS instead of LEFT JOIN
         exclude195 = """
-            LEFT JOIN WORLD_PRODUCTION.WORLD.F0411 AS WORLD_CHECK
-                ON F0411.RPCO = '00195'
+            AND NOT EXISTS (
+                SELECT 1 
+                FROM WORLD_PRODUCTION.WORLD.F0411 AS WORLD_CHECK
+                WHERE F0411.RPCO = '00195'
                 AND F0411.RPVINV = WORLD_CHECK.RPVINV
                 AND WORLD_CHECK.RPCO = '75000'
                 AND WORLD_CHECK.RPPST = 'P'
+            )
             """
         queries.append(base_query.format(
             source="E1_PRODUCTION.E1",
@@ -124,8 +124,7 @@ class QueryBuilder:
             invoice_clause=invoice_clause,
             po_clause=po_clause,
             company_clause=e1_clause,
-            world_check_join=exclude195,
-            world_check_filter="AND WORLD_CHECK.RPDOC IS NULL"
+            world_check_filter=exclude195
         ))
         params.extend(base_params)
         params.extend(invoice_params)
