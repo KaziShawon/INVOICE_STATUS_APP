@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main  # Explicitly checkout main branch
+          ref: kazi/identify_user # Explicitly checkout kazi/identify_user branch
 
       - name: Set up Python version
         uses: actions/setup-python@v5
@@ -80,7 +80,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: main  # Explicitly checkout main branch
+          ref: kazi/identify_user  # Explicitly checkout main branch
 
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@master
