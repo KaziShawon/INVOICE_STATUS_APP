@@ -508,7 +508,8 @@ def main():
 
     if st.button("Refresh App"):
         for key in list(st.session_state.keys()):
-            del st.session_state[key]
+            if key not in ['user_email', 'user_details']:
+                del st.session_state[key]
         st.rerun()
 
 if __name__ == "__main__":
