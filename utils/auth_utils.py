@@ -1,16 +1,6 @@
-"""
-Azure App Service Easy Auth utilities for Streamlit.
-Based on Microsoft documentation:
-- https://learn.microsoft.com/en-us/azure/app-service/configure-authentication-user-identities
-- https://learn.microsoft.com/en-us/azure/app-service/configure-authentication-oauth-tokens
-
-Requires: Token Store enabled in Azure App Service Authentication settings
-Python: 3.11.9
-Streamlit: >= 1.41.1
-"""
-
 import streamlit as st
-import requests
+import base64
+import json
 import os
 from typing import Optional, Dict
 
@@ -24,24 +14,12 @@ def _is_local_dev() -> bool:
         return True
 
 
-def _get_base_url() -> str:
-    """Construct base URL from request headers."""
-    try:
-        host = st.context.headers.get("Host")
-        if host:
-            scheme = "https" if "azurewebsites.net" in host else "http"
-            return f"{scheme}://{host}"
-    except:
-        pass
-    return "http://localhost:8501"
-
-
 def get_authenticated_user_email() -> Optional[str]:
     """
-    Get authenticated user email from Azure Easy Auth.
+    Get authenticated user email from Azure Easy Auth headers.
     
-    Uses /.auth/me endpoint as documented in:
-    https://learn.microsoft.com/en-us/azure/app-service/configure-authentication-user-identities
+    Method: Read X-MS-CLIENT-PRINCIPAL header (injected by Azure Easy Auth)
+    Reference: https://learn.microsoft.com/en-us/azure/app-service/configure-authentication-user-identities
     
     Returns:
         User email string or None if not authenticated
@@ -51,56 +29,37 @@ def get_authenticated_user_email() -> Optional[str]:
         return "dev.user@example.com"
     
     try:
-        # Call /.auth/me endpoint with session cookies
-        base_url = _get_base_url()
-        headers = {}
+        # Method 1: Simple header (fastest)
+        user_email = st.context.headers.get("X-MS-CLIENT-PRINCIPAL-NAME")
+        if user_email:
+            return user_email
         
-        # Forward authentication cookies from current session
-        cookie = st.context.headers.get("Cookie")
-        if cookie:
-            headers["Cookie"] = cookie
-        
-        response = requests.get(
-            f"{base_url}/.auth/me",
-            headers=headers,
-            timeout=5
-        )
-        
-        if response.status_code != 200:
+        # Method 2: Parse full principal header (base64 encoded JSON)
+        principal_header = st.context.headers.get("X-MS-CLIENT-PRINCIPAL")
+        if not principal_header:
             return None
         
-        # Parse response - returns list with one dict
-        data = response.json()
-        if not isinstance(data, list) or len(data) == 0:
-            return None
+        # Decode base64 and parse JSON
+        decoded_bytes = base64.b64decode(principal_header)
+        principal_data = json.loads(decoded_bytes.decode('utf-8'))
         
-        user_data = data[0]
+        # Extract email from claims array
+        claims = principal_data.get('claims', [])
+        for claim in claims:
+            claim_type = claim.get('typ', '').lower()
+            if any(key in claim_type for key in ['email', 'upn', 'preferred_username', 'emailaddress']):
+                return claim.get('val')
         
-        # Extract email from user_claims array
-        user_claims = user_data.get("user_claims", [])
-        for claim in user_claims:
-            claim_type = claim.get("typ", "").lower()
-            # Check common email claim types
-            if any(key in claim_type for key in [
-                "email",
-                "upn", 
-                "preferred_username",
-                "emailaddress"
-            ]):
-                return claim.get("val")
-        
-        # Fallback to user_id field
-        return user_data.get("user_id")
-        
-    except requests.exceptions.RequestException:
         return None
-    except (ValueError, KeyError):
+        
+    except Exception as e:
+        st.error(f"Authentication error: {e}")
         return None
 
 
 def get_user_details() -> Dict[str, any]:
     """
-    Get detailed user information from /.auth/me endpoint.
+    Get detailed user information from Azure Easy Auth headers.
     
     Returns:
         Dictionary with user_id, email, name, provider, all_claims
@@ -124,49 +83,42 @@ def get_user_details() -> Dict[str, any]:
         return result
     
     try:
-        base_url = _get_base_url()
-        headers = {}
+        # Get basic info from simple headers
+        result['email'] = st.context.headers.get("X-MS-CLIENT-PRINCIPAL-NAME")
+        result['user_id'] = st.context.headers.get("X-MS-CLIENT-PRINCIPAL-ID")
+        result['provider'] = st.context.headers.get("X-MS-CLIENT-PRINCIPAL-IDP")
         
-        cookie = st.context.headers.get("Cookie")
-        if cookie:
-            headers["Cookie"] = cookie
-        
-        response = requests.get(
-            f"{base_url}/.auth/me",
-            headers=headers,
-            timeout=5
-        )
-        
-        if response.status_code != 200:
-            return result
-        
-        data = response.json()
-        if not isinstance(data, list) or len(data) == 0:
-            return result
-        
-        user_data = data[0]
-        result["provider"] = user_data.get("provider_name")
-        
-        # Parse claims
-        user_claims = user_data.get("user_claims", [])
-        claims_dict = {c["typ"]: c["val"] for c in user_claims}
-        result["all_claims"] = claims_dict
-        
-        # Extract email
-        for key in ["email", "emails", "preferred_username"]:
-            if key in claims_dict:
-                result["email"] = claims_dict[key]
-                break
-        
-        # Extract name
-        result["name"] = claims_dict.get("name")
-        
-        # Extract user ID (oid = object identifier in Azure AD)
-        result["user_id"] = claims_dict.get("oid") or claims_dict.get("sub")
+        # Parse detailed principal header
+        principal_header = st.context.headers.get("X-MS-CLIENT-PRINCIPAL")
+        if principal_header:
+            decoded_bytes = base64.b64decode(principal_header)
+            principal_data = json.loads(decoded_bytes.decode('utf-8'))
+            
+            result['provider'] = principal_data.get('auth_typ', result['provider'])
+            
+            # Extract all claims
+            claims = principal_data.get('claims', [])
+            claims_dict = {claim['typ']: claim['val'] for claim in claims}
+            result['all_claims'] = claims_dict
+            
+            # Extract email if not already set
+            if not result['email']:
+                for key in ['email', 'emails', 'preferred_username']:
+                    if key in claims_dict:
+                        result['email'] = claims_dict[key]
+                        break
+            
+            # Extract name
+            result['name'] = claims_dict.get('name')
+            
+            # Extract user ID (oid = Azure AD object identifier)
+            if not result['user_id']:
+                result['user_id'] = claims_dict.get('oid') or claims_dict.get('sub')
         
         return result
         
-    except Exception:
+    except Exception as e:
+        st.error(f"Error parsing user details: {e}")
         return result
 
 
