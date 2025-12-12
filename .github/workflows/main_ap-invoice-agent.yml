@@ -5,8 +5,6 @@
 name: ap-invoice-agent
 
 on:
-  push:
-    branches: kazi/identify_user
   pull_request:
     types:
       - closed
@@ -21,7 +19,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # Only run if PR was actually merged
+    # Only run if PR was actually merged and workflow dispatch from main only
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || github.event.pull_request.merged == true
     permissions:
       contents: write
       actions: write
@@ -34,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: kazi/identify_user # Explicitly checkout kazi/identify_user branch
+          ref: main # Explicitly checkout main branch
 
       - name: Set up Python version
         uses: actions/setup-python@v5
@@ -80,7 +79,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: kazi/identify_user  # Explicitly checkout main branch
+          ref: main  # Explicitly checkout main branch
 
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@master
