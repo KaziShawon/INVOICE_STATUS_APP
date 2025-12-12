@@ -296,6 +296,16 @@ def generate_email_response(result_df: pd.DataFrame, fall_df: pd.DataFrame, lang
     
     return ""
 
+def _is_montreal() -> bool:
+    _target_ids = [
+            "mmasse@gildan.com",
+            "mtessier@gildan.com",
+            "mesfahani@gildan.com"
+        ]
+    user = st.session_state.user_email
+    if user.lower() in _target_ids:
+        return True
+    return False
     
 def main():
     # Get global tracer for spans
@@ -354,9 +364,10 @@ def main():
             # Record start time
             start_time = time.time()
             # Start a parent span for the overall search operation
+            _check_montreal = _is_montreal()
             sf_conn = get_snowflake_connection()
             qb = QueryBuilder()
-            handler = InvoiceHandler(sf_conn, qb)
+            handler = InvoiceHandler(sf_conn, qb, _check_montreal)
 
             st.session_state.email_content = email_content
             # parser email action
@@ -383,7 +394,7 @@ def main():
                     
                 df, status, f4311 = handler.get_invoice_status(invoices, suppliers, ponumbers, partial_match=False)
                 is_falldf = False
-                if ponumbers:
+                if ponumbers and not _check_montreal:
                     if not f4311:
                         verify = GetFallbackNums(df, invoices, ponumbers)
 
@@ -508,7 +519,8 @@ def main():
 
     if st.button("Refresh App"):
         for key in list(st.session_state.keys()):
-            del st.session_state[key]
+            if key not in ['user_email', 'user_details']:
+                del st.session_state[key]
         st.rerun()
 
 if __name__ == "__main__":
