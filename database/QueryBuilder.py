@@ -3,18 +3,26 @@ class QueryBuilder:
     @staticmethod
     def invoice_f0411_query(world_company_codes, e1_company_codes, invoice_numbers=None, supplier_codes=None, po_numbers=None):
         # Invoice number clause
-        if invoice_numbers and isinstance(invoice_numbers, list):
-            invoice_patterns = [f"%{num}%" for num in invoice_numbers]
-            invoice_clause = "AND (" + " OR ".join(["F0411.RPVINV LIKE %s"] * len(invoice_patterns)) + ")"
+        if invoice_numbers and isinstance(invoice_numbers, list) and len(invoice_numbers) > 0:
+            invoice_patterns = []
+            invoice_conditions = []
+            for num in invoice_numbers:
+                invoice_patterns.extend([f'%{num}%', f'{num}%', f'%{num}'])
+                invoice_conditions.append("F0411.RPVINV LIKE ANY (%s, %s, %s)")
+            invoice_clause = "AND (" + " OR ".join(invoice_conditions) + ")"
             invoice_params = invoice_patterns
         else:
             invoice_clause = "AND F0411.RPVINV LIKE %s"
             invoice_params = ['%' + (invoice_numbers or '') + '%']
 
         # PO number clause
-        if po_numbers and isinstance(po_numbers, list):
-            po_patterns = [f"%{num}%" for num in po_numbers]
-            po_clause = "(" + " OR ".join(["F0411.RPPO LIKE %s"] * len(po_patterns)) + ")"
+        if po_numbers and isinstance(po_numbers, list) and len(po_numbers) > 0:
+            po_patterns = []
+            po_conditions = []
+            for num in po_numbers:
+                po_patterns.extend([f'%{num}%', f'{num}%', f'%{num}'])
+                po_conditions.append("F0411.RPPO LIKE ANY (%s, %s, %s)")
+            po_clause = "(" + " OR ".join(po_conditions) + ")"
             po_params = po_patterns
         else:
             po_clause = "F0411.RPPO LIKE %s"

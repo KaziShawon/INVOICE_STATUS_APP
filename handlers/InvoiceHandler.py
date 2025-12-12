@@ -46,16 +46,21 @@ class StatusTextGenerator:
         return f"PO Number: {po_number} from Company: {company} with Order Type: {order_type} has status: {status}."
 
 class InvoiceHandler:
-    def __init__(self, sf_conn, query_builder):
+    def __init__(self, sf_conn, query_builder, is_montreal=False):
         self.sf_conn = sf_conn
         self.query_builder = query_builder
+        self.is_montreal = is_montreal
         self.world_company_codes = [
                 '00042', '00043', '00053', '00054', '00055', '00056', '00057', '00058', '00067',
                 '00076', '00092', '00093', '00654', '00656', '00657', '00970', '00971', '00974',
                 '00978', '00979', '00980', '00981', '00983', '00987', '00994', '00995', '00996',
                 '00997', '75000', '85000'
             ]
-        self.e1_company_codes = ['00195', '00384', '00403']
+        
+        if self.is_montreal:
+            self.e1_company_codes = ['00110', '00715']
+        else:
+            self.e1_company_codes = ['00195', '00384', '00403']
 
     def get_invoice_status(
         self,
@@ -84,7 +89,7 @@ class InvoiceHandler:
             return summary_with_emails, message, False
 
         # If invoice data is not available, attempt PO lookup
-        if po_number:
+        if po_number and not self.is_montreal:
             return self._handle_po_lookup(po_number, partial_match)
 
         # Return appropriate message if no records found

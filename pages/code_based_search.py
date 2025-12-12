@@ -220,6 +220,17 @@ def filter_by_email(df: pd.DataFrame, selected_emails: list[str], column: str = 
     pattern = "|".join(map(re.escape, selected_emails))
     return df[df[column].str.contains(pattern, na=False)]
 
+def _is_montreal() -> bool:
+    _target_ids = [
+            "mmasse@gildan.com",
+            "mtessier@gildan.com",
+            "mesfahani@gildan.com"
+        ]
+    user = st.session_state.user_email
+    if user.lower() in _target_ids:
+        return True
+    return False
+
 def main():
     # Get global tracer for spans
     tracer = trace.get_tracer(__name__)
@@ -266,10 +277,10 @@ def main():
             with tracer.start_as_current_span("CodeBasedSearch") as span:
                 # Record start time
                 start_time = time.time()
-
+                _check_montreal = _is_montreal()
                 sf_conn = get_snowflake_connection()
                 qb = QueryBuilder()
-                handler = InvoiceHandler(sf_conn, qb)
+                handler = InvoiceHandler(sf_conn, qb, _check_montreal)
 
                 if inv_comma.strip():
                     inv_list = [i.strip() for i in inv_comma.split(",") if i.strip()]

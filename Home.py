@@ -16,16 +16,7 @@ st.set_page_config(
 user_email = get_authenticated_user_email()
 
 if not user_email:
-    st.error("⚠️ Unable to identify user")
-    st.info("""
-    **Azure Setup Required:**
-    1. Enable Authentication in Azure Portal
-    2. Configure Microsoft (Entra ID) provider
-    3. Enable Token Store
-    4. Set 'Require authentication' for all requests
-    5. Configure user group access in Entra ID
-    """)
-    st.stop()
+    st.warning("⚠️ Unable to identify user")
 
 # Get detailed user information
 user_details = get_user_details()

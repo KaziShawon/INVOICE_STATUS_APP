@@ -2,17 +2,16 @@ import streamlit as st
 import base64
 import json
 import os
+import sys
 from typing import Optional, Dict
 
 
 def _is_local_dev() -> bool:
     """Detect local development environment."""
-    try:
-        host = st.context.headers.get("Host", "localhost")
-        return "localhost" in host or "127.0.0.1" in host
-    except:
+    if sys.platform == 'win32' and os.getenv("DEV_MODE") == "true":
         return True
-
+    else:
+        return False
 
 def get_authenticated_user_email() -> Optional[str]:
     """
