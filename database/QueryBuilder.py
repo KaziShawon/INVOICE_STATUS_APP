@@ -41,6 +41,7 @@ class QueryBuilder:
                     F0411.RPCO AS "Company", 
                     F0411.RPVINV AS "Invoice Number", 
                     F0411.RPAN8 AS "Supplier Code",
+                    F0411.RPDOC AS "Voucher",
                     COALESCE(SUPPLIER_NAME.ABALPH, 'Unknown') AS "Supplier Name",
                     COALESCE(COMPANY_NAME.ABALPH, 'Unknown') AS "Gildan's Company Name",
                     CASE 
@@ -324,6 +325,7 @@ class QueryBuilder:
                 SELECT 
                     F0411.RPVINV AS "Invoice Number",
                     F0411.RPAN8 AS "Supplier Code",
+                    F0411.RPDOC AS "Voucher",
                     COALESCE(SUPPLIER_NAME.ABALPH, 'Unknown') AS "Supplier Name",
                     COALESCE(COMPANY_NAME.ABALPH, 'Unknown') AS "Gildan's Company Name",
                     F0411.RPDDJ AS "Invoice Due Date",
@@ -375,6 +377,7 @@ class QueryBuilder:
                 SELECT 
                     F0411.RPVINV AS "Invoice Number",
                     F0411.RPAN8 AS "Supplier Code",
+                    F0411.RPDOC AS "Voucher",
                     COALESCE(SUPPLIER_NAME.ABALPH, 'Unknown') AS "Supplier Name",
                     COALESCE(COMPANY_NAME.ABALPH, 'Unknown') AS "Gildan's Company Name",
                     F0411.RPDDJ AS "Invoice Due Date",
@@ -461,3 +464,134 @@ class QueryBuilder:
         ])
 
         return query, params
+    
+    @staticmethod
+    def expected_payment_date_query(voucher: list[str]):
+
+        if voucher and isinstance(voucher, list):
+            clause = "AND F0411.RPDOC IN (" + ", ".join(["%s"] * len(voucher)) + ")"
+            params = voucher
+        else:
+            clause = "AND F0411.RPDOC LIKE %s"
+            params = ['%' + str(voucher) + '%']
+
+        base_query = """
+            SELECT RPDOC AS "Voucher",
+                CASE
+                    WHEN DAYOFWEEK(RPDICJ) = 0 THEN 3 -- Sunday
+                    WHEN DAYOFWEEK(RPDICJ) = 1 THEN 4 -- Monday
+                    WHEN DAYOFWEEK(RPDICJ) = 2 THEN 5 -- Tuesday
+                    WHEN DAYOFWEEK(RPDICJ) = 3 THEN 6 -- Wednesday
+                    WHEN DAYOFWEEK(RPDICJ) = 4 THEN 7 -- Thursday
+                    WHEN DAYOFWEEK(RPDICJ) = 5 THEN 1 -- Friday
+                    WHEN DAYOFWEEK(RPDICJ) = 6 THEN 2 -- Saturday
+                END AS custom_day_of_week_Register_Date
+                ,CASE
+                    WHEN DAYOFWEEK(RPDDJ) = 0 THEN 3 -- Sunday
+                    WHEN DAYOFWEEK(RPDDJ) = 1 THEN 4 -- Monday
+                    WHEN DAYOFWEEK(RPDDJ) = 2 THEN 5 -- Tuesday
+                    WHEN DAYOFWEEK(RPDDJ) = 3 THEN 6 -- Wednesday
+                    WHEN DAYOFWEEK(RPDDJ) = 4 THEN 7 -- Thursday
+                    WHEN DAYOFWEEK(RPDDJ) = 5 THEN 1 -- Friday
+                    WHEN DAYOFWEEK(RPDDJ) = 6 THEN 2 -- Saturday
+                END AS custom_day_of_week_duedate,
+                CASE
+                    WHEN DAYOFWEEK(CURRENT_DATE()) = 0 THEN 3 -- Sunday
+                    WHEN DAYOFWEEK(CURRENT_DATE()) = 1 THEN 4 -- Monday
+                    WHEN DAYOFWEEK(CURRENT_DATE()) = 2 THEN 5 -- Tuesday
+                    WHEN DAYOFWEEK(CURRENT_DATE()) = 3 THEN 6 -- Wednesday
+                    WHEN DAYOFWEEK(CURRENT_DATE()) = 4 THEN 7 -- Thursday
+                    WHEN DAYOFWEEK(CURRENT_DATE()) = 5 THEN 1 -- Friday
+                    WHEN DAYOFWEEK(CURRENT_DATE()) = 6 THEN 2 -- Saturday
+                END AS custom_day_of_week_today,
+                RPDICJ "Register Date", RPDDJ "Due date",
+
+                        CASE WHEN (CURRENT_DATE()>=RPDDJ)
+                            THEN
+                                CASE WHEN custom_day_of_week_today = 1 AND RPPST<>'#' THEN CURRENT_DATE()+(7-custom_day_of_week_today+1)+7
+                                    WHEN custom_day_of_week_today = 2 AND RPPST<>'#' THEN CURRENT_DATE()+(7-custom_day_of_week_today+1)+7
+                                    WHEN custom_day_of_week_today = 3 AND RPPST<>'#' THEN CURRENT_DATE()+(7-custom_day_of_week_today+1)+7
+                                    WHEN custom_day_of_week_today = 4 AND RPPST<>'#' THEN CURRENT_DATE()+(7-custom_day_of_week_today+1)+7
+                                    WHEN custom_day_of_week_today = 5 AND RPPST<>'#' THEN CURRENT_DATE()+(7-custom_day_of_week_today+1)+7
+                                    WHEN custom_day_of_week_today = 6 AND RPPST<>'#' THEN CURRENT_DATE()+(7-custom_day_of_week_today+1)+7
+                                    WHEN custom_day_of_week_today = 7 AND RPPST<>'#' THEN CURRENT_DATE()+(7-custom_day_of_week_today+1)+14
+                                END
+                            ELSE
+                                CASE
+                                    WHEN (RPDDJ - RPDDJ) <=5 AND RPPST<>'#' AND custom_day_of_week_duedate = 1 THEN RPDDJ+(7-custom_day_of_week_duedate+1)+7
+                                    WHEN (RPDDJ - RPDDJ) <=4 AND RPPST<>'#' AND custom_day_of_week_duedate = 2 THEN RPDDJ+(7-custom_day_of_week_duedate+1)+7
+                                    WHEN (RPDDJ - RPDDJ) <=3 AND RPPST<>'#' AND custom_day_of_week_duedate = 3 THEN RPDDJ+(7-custom_day_of_week_duedate+1)+7
+                                    WHEN (RPDDJ - RPDDJ) <=2 AND RPPST<>'#' AND custom_day_of_week_duedate = 4 THEN RPDDJ+(7-custom_day_of_week_duedate+1)+7
+                                    WHEN (RPDDJ - RPDDJ) <=1 AND RPPST<>'#' AND custom_day_of_week_duedate = 5 THEN RPDDJ+(7-custom_day_of_week_duedate+1)+7
+                                    WHEN (RPDDJ - RPDDJ) <=7 AND RPPST<>'#' AND custom_day_of_week_duedate = 6 THEN RPDDJ+(7-custom_day_of_week_duedate+1)+7
+                                    WHEN (RPDDJ - RPDDJ) <=6 AND RPPST<>'#' AND custom_day_of_week_duedate = 7 THEN RPDDJ+(7-custom_day_of_week_duedate+1)+7
+                                    ELSE RPDDJ+(7-custom_day_of_week_duedate+1)
+                                END
+                        END AS "Payment Date"
+            FROM WORLD_PRODUCTION.WORLD.F0411
+            WHERE F0411.RPAAP > 0 {world_voucher_clause}
+
+            UNION ALL
+
+            SELECT RPDOC AS "Voucher",
+                CASE
+                    WHEN DAYOFWEEK(RPDICJ) = 0 THEN 3 -- Sunday
+                    WHEN DAYOFWEEK(RPDICJ) = 1 THEN 4 -- Monday
+                    WHEN DAYOFWEEK(RPDICJ) = 2 THEN 5 -- Tuesday
+                    WHEN DAYOFWEEK(RPDICJ) = 3 THEN 6 -- Wednesday
+                    WHEN DAYOFWEEK(RPDICJ) = 4 THEN 7 -- Thursday
+                    WHEN DAYOFWEEK(RPDICJ) = 5 THEN 1 -- Friday
+                    WHEN DAYOFWEEK(RPDICJ) = 6 THEN 2 -- Saturday
+                END AS custom_day_of_week_Register_Date
+                ,CASE
+                    WHEN DAYOFWEEK(RPDDJ) = 0 THEN 3 -- Sunday
+                    WHEN DAYOFWEEK(RPDDJ) = 1 THEN 4 -- Monday
+                    WHEN DAYOFWEEK(RPDDJ) = 2 THEN 5 -- Tuesday
+                    WHEN DAYOFWEEK(RPDDJ) = 3 THEN 6 -- Wednesday
+                    WHEN DAYOFWEEK(RPDDJ) = 4 THEN 7 -- Thursday
+                    WHEN DAYOFWEEK(RPDDJ) = 5 THEN 1 -- Friday
+                    WHEN DAYOFWEEK(RPDDJ) = 6 THEN 2 -- Saturday
+                END AS custom_day_of_week_duedate,
+                CASE
+                    WHEN DAYOFWEEK(CURRENT_DATE()) = 0 THEN 3 -- Sunday
+                    WHEN DAYOFWEEK(CURRENT_DATE()) = 1 THEN 4 -- Monday
+                    WHEN DAYOFWEEK(CURRENT_DATE()) = 2 THEN 5 -- Tuesday
+                    WHEN DAYOFWEEK(CURRENT_DATE()) = 3 THEN 6 -- Wednesday
+                    WHEN DAYOFWEEK(CURRENT_DATE()) = 4 THEN 7 -- Thursday
+                    WHEN DAYOFWEEK(CURRENT_DATE()) = 5 THEN 1 -- Friday
+                    WHEN DAYOFWEEK(CURRENT_DATE()) = 6 THEN 2 -- Saturday
+                END AS custom_day_of_week_today,
+                RPDICJ "Register Date", RPDDJ "Due date",
+
+                        CASE WHEN (CURRENT_DATE()>=RPDDJ)
+                            THEN
+                                CASE WHEN custom_day_of_week_today = 1 AND RPPST<>'#' THEN CURRENT_DATE()+(7-custom_day_of_week_today+1)+7
+                                    WHEN custom_day_of_week_today = 2 AND RPPST<>'#' THEN CURRENT_DATE()+(7-custom_day_of_week_today+1)+7
+                                    WHEN custom_day_of_week_today = 3 AND RPPST<>'#' THEN CURRENT_DATE()+(7-custom_day_of_week_today+1)+7
+                                    WHEN custom_day_of_week_today = 4 AND RPPST<>'#' THEN CURRENT_DATE()+(7-custom_day_of_week_today+1)+7
+                                    WHEN custom_day_of_week_today = 5 AND RPPST<>'#' THEN CURRENT_DATE()+(7-custom_day_of_week_today+1)+7
+                                    WHEN custom_day_of_week_today = 6 AND RPPST<>'#' THEN CURRENT_DATE()+(7-custom_day_of_week_today+1)+7
+                                    WHEN custom_day_of_week_today = 7 AND RPPST<>'#' THEN CURRENT_DATE()+(7-custom_day_of_week_today+1)+14
+                                END
+                            ELSE
+                                CASE
+                                    WHEN (RPDDJ - RPDDJ) <=5 AND RPPST<>'#' AND custom_day_of_week_duedate = 1 THEN RPDDJ+(7-custom_day_of_week_duedate+1)+7
+                                    WHEN (RPDDJ - RPDDJ) <=4 AND RPPST<>'#' AND custom_day_of_week_duedate = 2 THEN RPDDJ+(7-custom_day_of_week_duedate+1)+7
+                                    WHEN (RPDDJ - RPDDJ) <=3 AND RPPST<>'#' AND custom_day_of_week_duedate = 3 THEN RPDDJ+(7-custom_day_of_week_duedate+1)+7
+                                    WHEN (RPDDJ - RPDDJ) <=2 AND RPPST<>'#' AND custom_day_of_week_duedate = 4 THEN RPDDJ+(7-custom_day_of_week_duedate+1)+7
+                                    WHEN (RPDDJ - RPDDJ) <=1 AND RPPST<>'#' AND custom_day_of_week_duedate = 5 THEN RPDDJ+(7-custom_day_of_week_duedate+1)+7
+                                    WHEN (RPDDJ - RPDDJ) <=7 AND RPPST<>'#' AND custom_day_of_week_duedate = 6 THEN RPDDJ+(7-custom_day_of_week_duedate+1)+7
+                                    WHEN (RPDDJ - RPDDJ) <=6 AND RPPST<>'#' AND custom_day_of_week_duedate = 7 THEN RPDDJ+(7-custom_day_of_week_duedate+1)+7
+                                    ELSE RPDDJ+(7-custom_day_of_week_duedate+1)
+                                END
+                        END AS "Payment Date"
+            FROM E1_PRODUCTION.E1.F0411
+            WHERE F0411.RPAAP > 0 {e1_voucher_clause}
+        """
+
+        final_query = base_query.format(
+            world_voucher_clause = clause,
+            e1_voucher_clause = clause
+        )
+
+        return final_query, params + params
