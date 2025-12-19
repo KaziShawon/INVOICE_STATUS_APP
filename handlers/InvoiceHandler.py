@@ -114,7 +114,31 @@ class InvoiceHandler:
             supplier_codes,
             po_numbers
         )
+
         invoice_df = self.sf_conn.import_df_from_SF_query(query, params)
+
+        # Fetch expected payment dates for null Payment Date rows
+        if not invoice_df.empty and 'Payment Date' in invoice_df.columns:
+            null_payment_mask = invoice_df['Payment Date'].isna()
+            
+            if null_payment_mask.any():
+                vouchers_with_null_payment = invoice_df.loc[null_payment_mask, 'Voucher'].dropna().unique().tolist()
+                
+                expected_payment_df = self._fetch_expected_payment(vouchers_with_null_payment, invoice_df)
+                
+                # Update invoice_df with new payment dates
+                invoice_df = invoice_df.merge(
+                    expected_payment_df,
+                    on='Voucher',
+                    how='left',
+                    suffixes=('', '_new')
+                )
+                
+                # Fill null Payment Date with newly fetched values
+                invoice_df['Payment Date'] = invoice_df['Payment Date'].fillna(invoice_df['Payment Date_new'])
+                
+                # Drop temporary column
+                invoice_df.drop(columns=['Payment Date_new'], inplace=True, errors='ignore')
         
         # Fetch emails for suppliers in results
         email_df = pd.DataFrame()
@@ -183,7 +207,25 @@ class InvoiceHandler:
         )
         
         return result_df
-
+    
+    def _fetch_expected_payment(self, voucher_numbers: list[str], old_df: pd.DataFrame) -> pd.DataFrame:
+        """
+        Fetch expected payment dates for vouchers with null payment dates.
+        
+        Args:
+            voucher_numbers: List of voucher numbers to fetch payment dates for
+            old_df: Original invoice dataframe for reference
+            
+        Returns:
+            DataFrame with Voucher and Payment Date columns
+        """
+        query, params = self.query_builder.expected_payment_date_query(voucher_numbers)
+        expected_payment_df = self.sf_conn.import_df_from_SF_query(query, params)
+        
+        # Return only necessary columns for update
+        if not expected_payment_df.empty and 'Payment Date' in expected_payment_df.columns:
+            return expected_payment_df[['Voucher', 'Payment Date']]
+        
     def _process_invoice_df(
         self,
         df: pd.DataFrame
