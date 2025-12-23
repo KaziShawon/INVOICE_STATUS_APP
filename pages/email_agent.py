@@ -306,6 +306,18 @@ def _is_montreal() -> bool:
     if user.lower() in _target_ids:
         return True
     return False
+
+
+def _is_admin() -> bool:
+    _target_ids = [
+            "ksshawon@gildan.com",
+            "aafaisal@gildan.com",
+            "dev.user@example.com"
+        ]
+    user = st.session_state.user_email
+    if user.lower() in _target_ids:
+        return True
+    return False
     
 def main():
     # Get global tracer for spans
@@ -365,9 +377,10 @@ def main():
             start_time = time.time()
             # Start a parent span for the overall search operation
             _check_montreal = _is_montreal()
+            _check_admin = _is_admin()
             sf_conn = get_snowflake_connection()
             qb = QueryBuilder()
-            handler = InvoiceHandler(sf_conn, qb, _check_montreal)
+            handler = InvoiceHandler(sf_conn, qb, _check_montreal, _check_admin)
 
             st.session_state.email_content = email_content
             # parser email action
@@ -394,7 +407,7 @@ def main():
                     
                 df, status, f4311 = handler.get_invoice_status(invoices, suppliers, ponumbers, partial_match=False)
                 is_falldf = False
-                if ponumbers and not _check_montreal:
+                if ponumbers and not _check_montreal and not df.empty:
                     if not f4311:
                         verify = GetFallbackNums(df, invoices, ponumbers)
 
@@ -439,7 +452,7 @@ def main():
 
     if result_df.empty and fall_df.empty:
         if "language" in st.session_state:
-            st.write("No Invoice Data is Found")
+            st.warning("No Invoice Data is Found")
         return
 
     if isinstance(status, str) and status:
