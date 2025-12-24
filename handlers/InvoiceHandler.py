@@ -46,10 +46,11 @@ class StatusTextGenerator:
         return f"PO Number: {po_number} from Company: {company} with Order Type: {order_type} has status: {status}."
 
 class InvoiceHandler:
-    def __init__(self, sf_conn, query_builder, is_montreal=False):
+    def __init__(self, sf_conn, query_builder, is_montreal=False, is_admin=False):
         self.sf_conn = sf_conn
         self.query_builder = query_builder
         self.is_montreal = is_montreal
+        self.is_admin = is_admin
         self.world_company_codes = [
                 '00042', '00043', '00053', '00054', '00055', '00056', '00057', '00058', '00067',
                 '00076', '00092', '00093', '00654', '00656', '00657', '00970', '00971', '00974',
@@ -59,6 +60,8 @@ class InvoiceHandler:
         
         if self.is_montreal:
             self.e1_company_codes = ['00110', '00715']
+        elif self.is_admin:
+            self.e1_company_codes = ['00195', '00384', '00403', '00110', '00715']
         else:
             self.e1_company_codes = ['00195', '00384', '00403']
 
@@ -118,14 +121,18 @@ class InvoiceHandler:
         invoice_df = self.sf_conn.import_df_from_SF_query(query, params)
 
         # Fetch expected payment dates for null Payment Date rows
-        if not invoice_df.empty and 'Payment Date' in invoice_df.columns:
-            null_payment_mask = invoice_df['Payment Date'].isna()
+        null_payment_mask = invoice_df['Payment Date'].isna()
+        if (
+            (not invoice_df.empty) and 
+            (not self.is_montreal) and # Skip suggesting payment date for montreal tests
+            ('Payment Date' in invoice_df.columns) and 
+            null_payment_mask.any()
+        ):
             
-            if null_payment_mask.any():
-                vouchers_with_null_payment = invoice_df.loc[null_payment_mask, 'Voucher'].dropna().unique().tolist()
-                
-                expected_payment_df = self._fetch_expected_payment(vouchers_with_null_payment, invoice_df)
-                
+            vouchers_with_null_payment = invoice_df.loc[null_payment_mask, 'Voucher'].dropna().unique().tolist()
+            expected_payment_df = self._fetch_expected_payment(vouchers_with_null_payment, invoice_df)
+
+            if not expected_payment_df.empty:        
                 # Update invoice_df with new payment dates
                 invoice_df = invoice_df.merge(
                     expected_payment_df,
@@ -221,11 +228,12 @@ class InvoiceHandler:
         """
         query, params = self.query_builder.expected_payment_date_query(voucher_numbers)
         expected_payment_df = self.sf_conn.import_df_from_SF_query(query, params)
-        
+
         # Return only necessary columns for update
         if not expected_payment_df.empty and 'Payment Date' in expected_payment_df.columns:
             return expected_payment_df[['Voucher', 'Payment Date']]
-        
+        return pd.DataFrame(columns=['Voucher', 'Payment Date'])
+
     def _process_invoice_df(
         self,
         df: pd.DataFrame

@@ -231,6 +231,17 @@ def _is_montreal() -> bool:
         return True
     return False
 
+def _is_admin() -> bool:
+    _target_ids = [
+            "ksshawon@gildan.com",
+            "aafaisal@gildan.com",
+            "dev.user@example.com"
+        ]
+    user = st.session_state.user_email
+    if user.lower() in _target_ids:
+        return True
+    return False
+
 def main():
     # Get global tracer for spans
     tracer = trace.get_tracer(__name__)
@@ -278,9 +289,10 @@ def main():
                 # Record start time
                 start_time = time.time()
                 _check_montreal = _is_montreal()
+                _check_admin = _is_admin()
                 sf_conn = get_snowflake_connection()
                 qb = QueryBuilder()
-                handler = InvoiceHandler(sf_conn, qb, _check_montreal)
+                handler = InvoiceHandler(sf_conn, qb, _check_montreal, _check_admin)
 
                 if inv_comma.strip():
                     inv_list = [i.strip() for i in inv_comma.split(",") if i.strip()]
