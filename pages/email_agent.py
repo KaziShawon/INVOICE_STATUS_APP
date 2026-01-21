@@ -361,7 +361,7 @@ def main():
         api_key = AZURE_OPENAI_API_KEY,
         azure_endpoint = os.getenv("AZURE_OPENAI_API_ENDPOINT"),
         api_version = os.getenv("AZURE_OPENAI_API_VERSION"),
-        temperature=0.1
+        temperature=1
     )
 
     # Initialize Parser Agent
