@@ -28,7 +28,7 @@ class GetCredentials:
             raise RuntimeError(f"Failed to retrieve secret '{secret_name}'.") from e
 
     def get_openai_api_key(self):
-        return self._get_secret("AP-AZURE-OPENAI-API-KEY")
+        return self._get_secret("AP-AZURE-OPENAI-API-KEY-NEW")
     
     def get_db_credentials(self):
         rs_sfcl = self._get_secret("SF-CLIENT-ID")
