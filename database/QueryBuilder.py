@@ -555,16 +555,16 @@ class QueryBuilder:
                 gl_date AS "Register Date",
                 due_date AS "Due Date",
                 
-                -- Payment Date Calculation
+                -- Payment Date Calculation (Friday = Thursday + 1 for vendor certainty)
                 CASE
-                    -- Overdue: Next Thursday + 7 days (skip one cycle for processing)
-                    WHEN is_overdue = 1 THEN next_thursday + 7
+                    -- Overdue: Next Thursday + 7 days + 1 (Friday)
+                    WHEN is_overdue = 1 THEN next_thursday + 7 + 1
                         
-                    -- Late GL entry OR due after Thursday: Push to next cycle
-                    WHEN late_gl_entry = 1 OR due_after_thursday = 1 THEN next_thursday + 7
+                    -- Late GL entry OR due after Thursday: Push to next cycle + 1 (Friday)
+                    WHEN late_gl_entry = 1 OR due_after_thursday = 1 THEN next_thursday + 7 + 1
                         
-                    -- Regular payment: Next Thursday
-                    ELSE next_thursday
+                    -- Regular payment: Next Thursday + 1 (Friday)
+                    ELSE next_thursday + 1
                 END AS "Payment Date"
                 
             FROM world_data
@@ -576,16 +576,16 @@ class QueryBuilder:
                 gl_date AS "Register Date",
                 due_date AS "Due Date",
                 
-                -- Payment Date Calculation
+                -- Payment Date Calculation (Friday = Thursday + 1 for vendor certainty)
                 CASE
-                    -- Overdue: Next Thursday + 7 days (skip one cycle for processing)
-                    WHEN is_overdue = 1 THEN next_thursday + 7
+                    -- Overdue: Next Thursday + 7 days + 1 (Friday)
+                    WHEN is_overdue = 1 THEN next_thursday + 7 + 1
                         
-                    -- Late GL entry OR due after Thursday: Push to next cycle
-                    WHEN late_gl_entry = 1 OR due_after_thursday = 1 THEN next_thursday + 7
+                    -- Late GL entry OR due after Thursday: Push to next cycle + 1 (Friday)
+                    WHEN late_gl_entry = 1 OR due_after_thursday = 1 THEN next_thursday + 7 + 1
                         
-                    -- Regular payment: Next Thursday
-                    ELSE next_thursday
+                    -- Regular payment: Next Thursday + 1 (Friday)
+                    ELSE next_thursday + 1
                 END AS "Payment Date"
                 
             FROM e1_data;

@@ -6,8 +6,8 @@
 
 **Business Rules**:
 - Robot runs every **Wednesday** to process invoices
-- Payments execute every **Thursday** (day after robot run)
 - **Thursday is the cutoff**: Due dates after Thursday are pushed to next cycle
+- Payments execute every **Friday** (day after cutoff day)
 - Late GL entries (Thu/Fri/Sat) miss current week's robot run
 
 ---
@@ -103,8 +103,8 @@ WITH payment_logic AS (
 ```
 
 **Filter Conditions**:
-- `RPAAP > 0`: Invoice has outstanding balance
-- `RPPST <> '#'`: Exclude invoices "In payment process" (already being processed)
+- `RPAAP > 0`: Invoice has positive amount
+- `RPPST <> '#'`: Exclude invoices "In payment process" (Invoice is not registered for this)
 
 ---
 
@@ -117,14 +117,14 @@ SELECT
     due_date AS "Due Date",
     
     CASE
-        -- Overdue: Next Thursday + 7 days (skip one cycle for processing)
-        WHEN is_overdue = 1 THEN next_thursday + 7
+        -- Overdue: Next Thursday + 7 days + 1 (Friday)
+        WHEN is_overdue = 1 THEN next_thursday + 7 + 1
             
-        -- Late GL entry OR due after Thursday: Push to next cycle
-        WHEN late_gl_entry = 1 OR due_after_thursday = 1 THEN next_thursday + 7
+        -- Late GL entry OR due after Thursday: Push to next cycle + 1 (Friday)
+        WHEN late_gl_entry = 1 OR due_after_thursday = 1 THEN next_thursday + 7 + 1
             
-        -- Regular payment: Next Thursday
-        ELSE next_thursday
+        -- Regular payment: Next Thursday + 1 (Friday)
+        ELSE next_thursday + 1
     END AS "Payment Date"
     
 FROM payment_logic
@@ -132,22 +132,22 @@ FROM payment_logic
 
 **Decision Tree**:
 
-1. **WHEN is_overdue = 1 THEN next_thursday + 7**
+1. **WHEN is_overdue = 1 THEN next_thursday + 7 + 1**
    - Overdue invoices skip one cycle
    - Allows time for investigation and approval
-   - Example: Today is Mon Feb 16 → Next Thu Feb 19 + 7 = **Thu Feb 26**
+   - Example: Today is Mon Feb 16 → Next Thu Feb 19 + 7 + 1 = **Fri Feb 27**
 
-2. **WHEN late_gl_entry = 1 OR due_after_thursday = 1 THEN next_thursday + 7**
+2. **WHEN late_gl_entry = 1 OR due_after_thursday = 1 THEN next_thursday + 7 + 1**
    - Late GL entries missed current robot run
    - Due dates after Thursday cutoff cannot make current payment
-   - Both scenarios push to next week's Thursday
-   - Example: GL on Thu Feb 5 → Next Thu Feb 12 + 7 = **Thu Feb 19**
+   - Both scenarios push to next week's Friday
+   - Example: GL on Thu Feb 5 → Next Thu Feb 12 + 7 + 1= **Fri Feb 20**
 
-3. **ELSE next_thursday**
+3. **ELSE next_thursday + 1**
    - Normal processing path
    - Invoice entered Sun-Wed, due Sun-Thu
-   - Robot processes Wed → Pays Thu
-   - Example: GL Mon Feb 2, Due Thu Feb 12 → **Thu Feb 12**
+   - Robot processes Wed → Pays Fri
+   - Example: GL Mon Feb 2, Due Thu Feb 12 → **Fri Feb 19**
 
 ---
 
@@ -166,12 +166,13 @@ SQL Execution:
 3. is_overdue = 0 (Feb 9 < Feb 12)
 4. late_gl_entry = 0 ('Mon' NOT IN ('Thu','Fri','Sat'))
 5. due_after_thursday = 0 ('Thu' NOT IN ('Fri','Sat','Sun'))
-6. Payment Date = next_thursday = Feb 12 ✓
+6. Payment Date = next_thursday + 1 = Feb 12 + 1 = Feb 13 (Friday) ✓
 
 Timeline:
 - Mon Feb 2: Invoice entered
 - Wed Feb 11: Robot processes invoice
-- Thu Feb 12: Payment executed
+- Thu Feb 12: Internal processing
+- Fri Feb 13: Payment date provided to vendor
 ```
 
 ### Example 2: Late GL Entry
@@ -186,13 +187,14 @@ SQL Execution:
 2. next_thursday = Feb 6 + 6 = Feb 12
 3. is_overdue = 0
 4. late_gl_entry = 1 ('Thu' IN ('Thu','Fri','Sat')) ← TRIGGERED
-5. Payment Date = next_thursday + 7 = Feb 12 + 7 = Feb 19 ✓
+5. Payment Date = next_thursday + 7 + 1 = Feb 12 + 7 + 1 = Feb 20 (Friday)
 
 Timeline:
 - Thu Feb 5: Invoice entered (too late for Wed Feb 4 robot)
-- Wed Feb 11: Robot runs but invoice not eligible yet
+- Wed Feb 11: Robot runs but invoice not eligible
 - Wed Feb 18: Robot processes invoice
-- Thu Feb 19: Payment executed
+- Thu Feb 19: Internal processing
+- Fri Feb 20: Payment date provided to vendor
 ```
 
 ### Example 3: Due After Cutoff
@@ -208,14 +210,14 @@ SQL Execution:
 3. is_overdue = 0
 4. late_gl_entry = 0
 5. due_after_thursday = 1 ('Fri' IN ('Fri','Sat','Sun')) ← TRIGGERED
-6. Payment Date = next_thursday + 7 = Feb 12 + 7 = Feb 19 ✓
+6. Payment Date = next_thursday + 7 + 1 = Feb 12 + 7 + 1 = Feb 20 (Friday)
 
 Timeline:
 - Mon Feb 2: Invoice entered
 - Wed Feb 11: Robot sees invoice but due date is Fri (after Thu cutoff)
-- Thu Feb 12: Cannot pay (due date is later)
 - Wed Feb 18: Robot processes for next cycle
-- Thu Feb 19: Payment executed (before Fri due date)
+- Thu Feb 19: Internal processing
+- Fri Feb 20: Payment date provided to vendor (before Fri due date)
 ```
 
 ### Example 4: Overdue Invoice
@@ -229,133 +231,21 @@ SQL Execution:
 1. today_name = 'Mon'
 2. next_thursday = Feb 16 + 3 = Feb 19
 3. is_overdue = 1 (Feb 16 >= Dec 31) ← TRIGGERED
-4. Payment Date = next_thursday + 7 = Feb 19 + 7 = Feb 26 ✓
+4. Payment Date = next_thursday + 7 + 1 = Feb 19 + 7 + 1 = Feb 27 (Friday)
+
+Timeline:
+- Dec 19, 2025: Invoice entered
+- Dec 31, 2025: Invoice due date passed
+- Wed Feb 18, 2026: Robot processes overdue invoice
+- Thu Feb 19: Internal processing (skipped this week for review)
+- Wed Feb 25: Robot processes for payment
+- Thu Feb 26: Internal processing
+- Fri Feb 27: Payment date provided to vendor
 
 Rationale:
-- Invoice is significantly overdue (46+ days)
-- Skip immediate Thursday to allow for review/approval
-- Schedule for following Thursday
+- Invoice significantly overdue (47 days)
+- Skip immediate Thursday for review/approval
+- +7 days provides buffer for investigation
 ```
 
 ---
-
-## UNION ALL - Dual Source Tables
-
-```sql
-UNION ALL
-
--- E1 Production
-SELECT 
-    voucher AS "Voucher",
-    gl_date AS "Register Date", 
-    due_date AS "Due Date",
-    
-    CASE
-        WHEN is_overdue = 1 THEN next_thursday + 7
-        WHEN late_gl_entry = 1 OR due_after_thursday = 1 THEN next_thursday + 7
-        ELSE next_thursday
-    END AS "Payment Date"
-    
-FROM (
-    SELECT 
-        RPDOC AS voucher,
-        RPDICJ AS gl_date,
-        RPDDJ AS due_date,
-        ...
-    FROM E1_PRODUCTION.E1.F0411
-    WHERE RPAAP > 0 
-      AND RPPST <> '#'
-      {e1_voucher_clause}
-) AS payment_logic;
-```
-
-**Purpose**: Combines results from two production databases:
-- `WORLD_PRODUCTION.WORLD.F0411`
-- `E1_PRODUCTION.E1.F0411`
-
-**UNION ALL** (not UNION):
-- Keeps all rows from both sources (no deduplication)
-- Faster performance (no duplicate checking)
-- Assumes vouchers are unique across systems
-
----
-
-## Key Design Decisions
-
-### Why DAYNAME instead of DAYOFWEEK?
-
-**Problem**: DAYOFWEEK numbering varies:
-- Default Snowflake: Sunday=1, Monday=2, ..., Saturday=7
-- With WEEK_START=1: Monday=0, Tuesday=1, ..., Sunday=6
-- Different databases use different systems
-
-**Solution**: Use DAYNAME('2026-02-16') → 'Mon'
-- Explicit day names eliminate ambiguity
-- Code is self-documenting
-- No parameter dependencies
-
-### Why +7 days for overdue?
-
-**Business Requirement**: Overdue invoices need additional processing time:
-- Review why payment was missed
-- Verify invoice validity
-- Get approval from management
-- One week provides buffer for these checks
-
-### Why separate late_gl_entry and due_after_thursday?
-
-**Different business scenarios**:
-- **late_gl_entry**: Invoice created too late for current robot cycle (operational)
-- **due_after_thursday**: Due date timing doesn't align with payment schedule (contractual)
-
-Both result in +7 delay, but tracking separately enables reporting and analysis.
-
----
-
-## Testing and Validation
-
-**Verification Query**:
-```sql
--- Test for today: Monday, February 16, 2026
-SELECT 
-    'Test Case' AS scenario,
-    'Mon' AS today_name,
-    CASE 'Mon'
-        WHEN 'Mon' THEN CURRENT_DATE() + 3
-    END AS calculated_thursday,
-    '2026-02-19'::DATE AS expected_thursday,
-    
-    -- Overdue test
-    '2026-02-19'::DATE + 7 AS calculated_overdue_payment,
-    '2026-02-26'::DATE AS expected_overdue_payment;
-```
-
-**Expected Results**:
-- Next Thursday: Feb 19, 2026
-- Overdue Payment: Feb 26, 2026
-
----
-
-## Performance Considerations
-
-1. **CTE vs Subquery**: CTE improves readability; Snowflake optimizes both equally
-2. **DAYNAME Function**: Minimal overhead; calculated once per row
-3. **CASE Statements**: Short-circuit evaluation (stops at first match)
-4. **Indexing Recommendations**: 
-   - Index on `RPDDJ` (due_date filtering)
-   - Index on `RPPST` (payment status filtering)
-   - Composite index on `(RPAAP, RPPST)` for WHERE clause
-
----
-
-## Maintenance Notes
-
-**To change payment day from Thursday to another day**:
-1. Update `next_thursday` calculation to target new day
-2. Update `late_gl_entry` logic (robot day - 1)
-3. Update `due_after_thursday` to new cutoff day
-
-**To change robot day from Wednesday**:
-1. Update `late_gl_entry` day list
-2. Document new cycle in comments
-3. Test all scenarios with new timing
