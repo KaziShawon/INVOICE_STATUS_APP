@@ -479,13 +479,10 @@ class QueryBuilder:
             WITH world_data AS (
                 SELECT 
                     RPDOC AS voucher,
-                    RPDICJ AS gl_date,
+                    RPDICJ AS reg_date,
                     RPDDJ AS due_date,
                     RPPST AS payment_status,
                     CURRENT_DATE() AS today,
-                    DAYNAME(CURRENT_DATE()) AS today_name,
-                    DAYNAME(RPDICJ) AS gl_day_name,
-                    DAYNAME(RPDDJ) AS due_day_name,
                     
                     -- Calculate next Thursday from today
                     CASE DAYNAME(CURRENT_DATE())
@@ -498,14 +495,53 @@ class QueryBuilder:
                         WHEN 'Sun' THEN CURRENT_DATE() + 4
                     END AS next_thursday,
                     
-                    -- Check if invoice is overdue
-                    CASE WHEN CURRENT_DATE() >= RPDDJ THEN 1 ELSE 0 END AS is_overdue,
+                    -- Calculate preliminary payment date based on business rules
+                    CASE
+                        -- Overdue: next Thursday + 7 + 1 (Friday)
+                        WHEN CURRENT_DATE() >= RPDDJ THEN 
+                            CASE DAYNAME(CURRENT_DATE())
+                                WHEN 'Mon' THEN CURRENT_DATE() + 3 + 7 + 1
+                                WHEN 'Tue' THEN CURRENT_DATE() + 2 + 7 + 1
+                                WHEN 'Wed' THEN CURRENT_DATE() + 1 + 7 + 1
+                                WHEN 'Thu' THEN CURRENT_DATE() + 7 + 1
+                                WHEN 'Fri' THEN CURRENT_DATE() + 6 + 7 + 1
+                                WHEN 'Sat' THEN CURRENT_DATE() + 5 + 7 + 1
+                                WHEN 'Sun' THEN CURRENT_DATE() + 4 + 7 + 1
+                            END
+                        -- Late GL entry or due after Thursday cutoff: next Thursday + 7 + 1
+                        WHEN DAYNAME(RPDICJ) IN ('Thu', 'Fri', 'Sat') OR DAYNAME(RPDDJ) IN ('Fri', 'Sat', 'Sun') THEN
+                            CASE DAYNAME(CURRENT_DATE())
+                                WHEN 'Mon' THEN CURRENT_DATE() + 3 + 7 + 1
+                                WHEN 'Tue' THEN CURRENT_DATE() + 2 + 7 + 1
+                                WHEN 'Wed' THEN CURRENT_DATE() + 1 + 7 + 1
+                                WHEN 'Thu' THEN CURRENT_DATE() + 7 + 1
+                                WHEN 'Fri' THEN CURRENT_DATE() + 6 + 7 + 1
+                                WHEN 'Sat' THEN CURRENT_DATE() + 5 + 7 + 1
+                                WHEN 'Sun' THEN CURRENT_DATE() + 4 + 7 + 1
+                            END
+                        -- Regular: next Thursday + 1 (Friday)
+                        ELSE 
+                            CASE DAYNAME(CURRENT_DATE())
+                                WHEN 'Mon' THEN CURRENT_DATE() + 3 + 1
+                                WHEN 'Tue' THEN CURRENT_DATE() + 2 + 1
+                                WHEN 'Wed' THEN CURRENT_DATE() + 1 + 1
+                                WHEN 'Thu' THEN CURRENT_DATE() + 1
+                                WHEN 'Fri' THEN CURRENT_DATE() + 6 + 1
+                                WHEN 'Sat' THEN CURRENT_DATE() + 5 + 1
+                                WHEN 'Sun' THEN CURRENT_DATE() + 4 + 1
+                            END
+                    END AS preliminary_payment_date,
                     
-                    -- Check if GL date is Thu/Fri/Sat (misses Wednesday robot)
-                    CASE WHEN DAYNAME(RPDICJ) IN ('Thu', 'Fri', 'Sat') THEN 1 ELSE 0 END AS late_gl_entry,
-                    
-                    -- Check if due date is Fri/Sat/Sun (after Thursday cutoff)
-                    CASE WHEN DAYNAME(RPDDJ) IN ('Fri', 'Sat', 'Sun') THEN 1 ELSE 0 END AS due_after_thursday
+                    -- Calculate first Friday after due date
+                    CASE DAYNAME(RPDDJ)
+                        WHEN 'Fri' THEN RPDDJ + 7
+                        WHEN 'Sat' THEN RPDDJ + 6
+                        WHEN 'Sun' THEN RPDDJ + 5
+                        WHEN 'Mon' THEN RPDDJ + 4
+                        WHEN 'Tue' THEN RPDDJ + 3
+                        WHEN 'Wed' THEN RPDDJ + 2
+                        WHEN 'Thu' THEN RPDDJ + 1
+                    END AS first_friday_after_due
                     
                 FROM WORLD_PRODUCTION.WORLD.F0411
                 WHERE RPAAP > 0 
@@ -516,13 +552,10 @@ class QueryBuilder:
             e1_data AS (
                 SELECT 
                     RPDOC AS voucher,
-                    RPDICJ AS gl_date,
+                    RPDICJ AS reg_date,
                     RPDDJ AS due_date,
                     RPPST AS payment_status,
                     CURRENT_DATE() AS today,
-                    DAYNAME(CURRENT_DATE()) AS today_name,
-                    DAYNAME(RPDICJ) AS gl_day_name,
-                    DAYNAME(RPDDJ) AS due_day_name,
                     
                     -- Calculate next Thursday from today
                     CASE DAYNAME(CURRENT_DATE())
@@ -535,14 +568,53 @@ class QueryBuilder:
                         WHEN 'Sun' THEN CURRENT_DATE() + 4
                     END AS next_thursday,
                     
-                    -- Check if invoice is overdue
-                    CASE WHEN CURRENT_DATE() >= RPDDJ THEN 1 ELSE 0 END AS is_overdue,
+                    -- Calculate preliminary payment date based on business rules
+                    CASE
+                        -- Overdue: next Thursday + 7 + 1 (Friday)
+                        WHEN CURRENT_DATE() >= RPDDJ THEN 
+                            CASE DAYNAME(CURRENT_DATE())
+                                WHEN 'Mon' THEN CURRENT_DATE() + 3 + 7 + 1
+                                WHEN 'Tue' THEN CURRENT_DATE() + 2 + 7 + 1
+                                WHEN 'Wed' THEN CURRENT_DATE() + 1 + 7 + 1
+                                WHEN 'Thu' THEN CURRENT_DATE() + 7 + 1
+                                WHEN 'Fri' THEN CURRENT_DATE() + 6 + 7 + 1
+                                WHEN 'Sat' THEN CURRENT_DATE() + 5 + 7 + 1
+                                WHEN 'Sun' THEN CURRENT_DATE() + 4 + 7 + 1
+                            END
+                        -- Late GL entry or due after Thursday cutoff: next Thursday + 7 + 1
+                        WHEN DAYNAME(RPDICJ) IN ('Thu', 'Fri', 'Sat') OR DAYNAME(RPDDJ) IN ('Fri', 'Sat', 'Sun') THEN
+                            CASE DAYNAME(CURRENT_DATE())
+                                WHEN 'Mon' THEN CURRENT_DATE() + 3 + 7 + 1
+                                WHEN 'Tue' THEN CURRENT_DATE() + 2 + 7 + 1
+                                WHEN 'Wed' THEN CURRENT_DATE() + 1 + 7 + 1
+                                WHEN 'Thu' THEN CURRENT_DATE() + 7 + 1
+                                WHEN 'Fri' THEN CURRENT_DATE() + 6 + 7 + 1
+                                WHEN 'Sat' THEN CURRENT_DATE() + 5 + 7 + 1
+                                WHEN 'Sun' THEN CURRENT_DATE() + 4 + 7 + 1
+                            END
+                        -- Regular: next Thursday + 1 (Friday)
+                        ELSE 
+                            CASE DAYNAME(CURRENT_DATE())
+                                WHEN 'Mon' THEN CURRENT_DATE() + 3 + 1
+                                WHEN 'Tue' THEN CURRENT_DATE() + 2 + 1
+                                WHEN 'Wed' THEN CURRENT_DATE() + 1 + 1
+                                WHEN 'Thu' THEN CURRENT_DATE() + 1
+                                WHEN 'Fri' THEN CURRENT_DATE() + 6 + 1
+                                WHEN 'Sat' THEN CURRENT_DATE() + 5 + 1
+                                WHEN 'Sun' THEN CURRENT_DATE() + 4 + 1
+                            END
+                    END AS preliminary_payment_date,
                     
-                    -- Check if GL date is Thu/Fri/Sat (misses Wednesday robot)
-                    CASE WHEN DAYNAME(RPDICJ) IN ('Thu', 'Fri', 'Sat') THEN 1 ELSE 0 END AS late_gl_entry,
-                    
-                    -- Check if due date is Fri/Sat/Sun (after Thursday cutoff)
-                    CASE WHEN DAYNAME(RPDDJ) IN ('Fri', 'Sat', 'Sun') THEN 1 ELSE 0 END AS due_after_thursday
+                    -- Calculate first Friday after due date
+                    CASE DAYNAME(RPDDJ)
+                        WHEN 'Fri' THEN RPDDJ + 7
+                        WHEN 'Sat' THEN RPDDJ + 6
+                        WHEN 'Sun' THEN RPDDJ + 5
+                        WHEN 'Mon' THEN RPDDJ + 4
+                        WHEN 'Tue' THEN RPDDJ + 3
+                        WHEN 'Wed' THEN RPDDJ + 2
+                        WHEN 'Thu' THEN RPDDJ + 1
+                    END AS first_friday_after_due
                     
                 FROM E1_PRODUCTION.E1.F0411
                 WHERE RPAAP > 0 
@@ -552,19 +624,13 @@ class QueryBuilder:
 
             SELECT 
                 voucher AS "Voucher",
-                gl_date AS "Register Date",
+                reg_date AS "Register Date",
                 due_date AS "Due Date",
                 
-                -- Payment Date Calculation (Friday = Thursday + 1 for vendor certainty)
-                CASE
-                    -- Overdue: Next Thursday + 7 days + 1 (Friday)
-                    WHEN is_overdue = 1 THEN next_thursday + 7 + 1
-                        
-                    -- Late GL entry OR due after Thursday: Push to next cycle + 1 (Friday)
-                    WHEN late_gl_entry = 1 OR due_after_thursday = 1 THEN next_thursday + 7 + 1
-                        
-                    -- Regular payment: Next Thursday + 1 (Friday)
-                    ELSE next_thursday + 1
+                -- Final Payment Date: Must be AFTER due date
+                CASE 
+                    WHEN preliminary_payment_date <= due_date THEN first_friday_after_due
+                    ELSE preliminary_payment_date
                 END AS "Payment Date"
                 
             FROM world_data
@@ -573,19 +639,13 @@ class QueryBuilder:
 
             SELECT 
                 voucher AS "Voucher",
-                gl_date AS "Register Date",
+                reg_date AS "Register Date",
                 due_date AS "Due Date",
                 
-                -- Payment Date Calculation (Friday = Thursday + 1 for vendor certainty)
-                CASE
-                    -- Overdue: Next Thursday + 7 days + 1 (Friday)
-                    WHEN is_overdue = 1 THEN next_thursday + 7 + 1
-                        
-                    -- Late GL entry OR due after Thursday: Push to next cycle + 1 (Friday)
-                    WHEN late_gl_entry = 1 OR due_after_thursday = 1 THEN next_thursday + 7 + 1
-                        
-                    -- Regular payment: Next Thursday + 1 (Friday)
-                    ELSE next_thursday + 1
+                -- Final Payment Date: Must be AFTER due date
+                CASE 
+                    WHEN preliminary_payment_date <= due_date THEN first_friday_after_due
+                    ELSE preliminary_payment_date
                 END AS "Payment Date"
                 
             FROM e1_data;
