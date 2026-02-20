@@ -338,12 +338,12 @@ def main():
     # Company filter
     if st.session_state.filter_code_search:
         fil_df = st.session_state.result_df
-        st.subheader("Filter by Gildan's Company")
+        st.subheader("Filter by Supplier Name")
         if st.checkbox("Enable Filter"):
-            opts = fil_df["Gildan's Company Name"].unique().tolist()
+            opts = fil_df["Supplier Name"].unique().tolist()
             sel = st.multiselect("Choose company", opts)
             if sel:
-                st.dataframe(fil_df[fil_df["Gildan's Company Name"].isin(sel)])
+                st.dataframe(fil_df[fil_df["Supplier Name"].isin(sel)])
     
         # Email filter
         st.subheader("Filter by Supplier Email")
