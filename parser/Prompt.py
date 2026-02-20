@@ -85,6 +85,35 @@ class InvoiceExtractionPrompt:
             "is_english": False
         }
 
+        Example 3 (Spanish):
+        Email:
+
+            MES	FECHA  FACT. ENTREGADA 	No. FACT	P.O.	CLIENTE 	MONTO FACT 	TOTAL	 DIAS VENCIDOS  	ACTUALIZADO A 
+            SEPTIEMBRE 	30/9/2025	50	3407856	GILDAN ACTIVEWEAR RIVAS II S.A.	 C$                         12,513.00	  C$   12,513.00 	-106	14/1/2026
+            OCTUBRE 	7/10/2025	61	3417290	ANNIC 	 C$                         14,400.00	  C$   14,400.00 	-99	14/1/2026
+            OCTUBRE 	31/10/2025	75	3424767	GILDAN ACTIVEWEAR SAN MARCOS II S.A	 C$                         10,986.83	  C$   10,986.83 	-75	14/1/2026
+            OCTUBRE 	31/10/2025	76	3425877	GILDAN ACTIVEWEAR SAN MARCOS II S.A.	 C$                            6,840.46	  C$      6,840.46 	-75	14/1/2026
+            OCTUBRE 	31/10/2025	77	3427682	GILDAN ACTIVEWEAR RIVAS II S.A.	 C$                         39,846.48	  C$   39,846.48 	-75	14/1/2026
+            OCTUBRE 	31/10/2025	78	3429926	GILDAN ACTIVEWEAR RIVAS II S.A.	 C$                         13,064.77	  C$   13,064.77 	-75	14/1/2026
+            OCTUBRE 	31/10/2025	79	3429954	GILDAN ACTIVEWEAR RIVAS II S.A.	 C$                         32,682.08	  C$   32,682.08 	-75	14/1/2026
+            NOV	        19/11/2025	95	3436904	GILDAN ACTIVEWEAR SAN MARCOS II S.A.	 C$                         11,530.68	  C$   11,530.68 	-56	14/1/2026
+            NOV	        19/11/2025	96	3437603	GILDAN ACTIVEWEAR SAN MARCOS II S.A.	 C$                            5,802.95	  C$      5,802.95 	-56	14/1/2026
+            NOV	        19/11/2025	99	3433981	GILDAN ACTIVEWEAR RIVAS II S.A.	 C$                            3,989.21	  C$      3,989.21 	-56	14/1/2026
+            NOV	        27/11/2025	102	3450404	GILDAN ACTIVEWEAR RIVAS II S.A.	 C$                            3,097.27	  C$      3,097.27 	-48	14/1/2026
+            NOV     	27/11/2025	104	3436560	GILDAN ACTIVEWEAR RIVAS II S.A.	 C$                         30,750.42	  C$   30,750.42 	-48	14/1/2026
+            DIC	        9/12/2025	107	3437603	GILDAN ACTIVEWEAR SAN MARCOS II S.A.	 C$                            2,955.66	 C$           2,955.66	-36	14/1/2026
+            DIC	        9/12/2025	109	3445414	GILDAN ACTIVEWEAR RIVAS II S.A.	 C$                            3,666.60	 C$           3,666.60	-36	14/1/2026
+            TOTAL	 C$                       192,126.41			
+			
+        Output:
+        {
+            "invoice_number": null,
+            "po_number": ["3407856", "3417290", "3424767", "3425877", "3427682", "3429926", "3429954", "3436904", "3437603", "3433981", "3450404", "3436560", "3445414"],
+            "supplier_code": null,
+            "language": "spanish",
+            "is_english": False
+        }
+
         ### Now extract from:
         Email: {{ email_msg_content }}
         Output:
