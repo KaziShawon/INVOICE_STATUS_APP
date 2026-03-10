@@ -544,8 +544,8 @@ class QueryBuilder:
                     END AS first_friday_after_due
                     
                 FROM WORLD_PRODUCTION.WORLD.F0411
-                WHERE RPAAP > 0 
-                AND RPPST <> '#'
+                WHERE RPAAP > 0
+                AND RPPST IN ('#','A')
                 {world_voucher_clause}
             ),
 
@@ -617,8 +617,8 @@ class QueryBuilder:
                     END AS first_friday_after_due
                     
                 FROM E1_PRODUCTION.E1.F0411
-                WHERE RPAAP > 0 
-                AND RPPST <> '#'
+                WHERE RPAAP > 0
+                AND RPPST IN ('#','A')
                 {e1_voucher_clause}
             )
 
