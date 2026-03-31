@@ -28,6 +28,12 @@ from llama_index.llms.azure_openai import AzureOpenAI
 # bootstrap OTEL with page‐specific instance_id
 OTelConfigurator.init("email_parser_agent")
 
+def extract_unique_names(df: pd.DataFrame, column: str = "Supplier Name"):
+    if column not in df.columns:
+        return []
+    names = df[column].dropna().str.strip().unique().tolist()
+
+    return names
 
 # --- Email Filter Helper Functions ---
 def extract_unique_emails(df: pd.DataFrame, column: str = "Supplier Emails") -> list[str]:
@@ -48,11 +54,16 @@ def extract_unique_emails(df: pd.DataFrame, column: str = "Supplier Emails") -> 
     return sorted(emails)
 
 
-def filter_by_email(df: pd.DataFrame, selected_emails: list[str], column: str = "Supplier Emails") -> pd.DataFrame:
+def filter_by_col(df: pd.DataFrame, selected_items: list[str], column_type: str = "emails") -> pd.DataFrame:
     """Filter dataframe rows containing any of the selected emails."""
-    if not selected_emails or column not in df.columns:
+    if column_type.lower() == "emails":
+        column = "Supplier Emails"
+    else:
+        column = "Supplier Name"
+
+    if not selected_items or column not in df.columns:
         return df
-    pattern = "|".join(map(re.escape, selected_emails))
+    pattern = "|".join(map(re.escape, selected_items))
     return df[df[column].str.contains(pattern, na=False)]
 
 
@@ -268,7 +279,7 @@ def format_df_for_email(df: pd.DataFrame, language: str) -> str:
 
 def generate_email_response(result_df: pd.DataFrame, fall_df: pd.DataFrame, language: str, f4311: bool) -> str:
     """Generate email response body from dataframes."""
-    greet = "Estimado/a Cliente,\n\n" if language == "spanish" else "Dear Client,\n\n"
+    greet = "Estimado/a Proveedor,\n\n" if language == "spanish" else "Dear Supplier,\n\n"
     
     if fall_df.empty:
         if not result_df.empty:
@@ -462,35 +473,51 @@ def main():
     display_result_df = result_df.copy()
     display_fall_df = fall_df.copy()
     
-    # Extract emails from both dataframes
+    # Extract emails and supplier names from both dataframes
     email_opts_result = extract_unique_emails(result_df)
     email_opts_fall = extract_unique_emails(fall_df)
     email_opts = sorted(set(email_opts_result + email_opts_fall))
+    name_opts_result = extract_unique_names(result_df)
+    name_opts_fall = extract_unique_names(fall_df)
+    name_opts = sorted(set(name_opts_result + name_opts_fall))
 
     total_rows = result_df.shape[0] + fall_df.drop_duplicates(subset=['PO Number']).shape[0]
     show_all = total_rows <= 30
 
-    if email_opts:
-        st.subheader("Filter by Supplier Email")
+    st.subheader("Filter by Supplier Email Or Supplier Name")
 
-        if not show_all:
-            st.warning(f"⚠️ Long list of records found. Please select email(s) to filter.")
+    if not show_all:
+        st.warning(f"⚠️ Long list of records found. Please select email(s) or supplier name(s) to filter.")
 
-        selected_emails = st.multiselect(
-            "Choose email(s) to filter results",
-            email_opts,
-            default=st.session_state.get("selected_emails", []),
-            key="email_filter"
-        )
-        st.session_state["selected_emails"] = selected_emails
-        
-        if selected_emails:
-            display_result_df = filter_by_email(result_df, selected_emails)
-            display_fall_df = filter_by_email(fall_df, selected_emails)
-        elif not show_all:
-            # More than 30 rows and no selection - show empty
-            display_result_df = pd.DataFrame()
-            display_fall_df = pd.DataFrame()
+    selected_emails = st.multiselect(
+        "Choose email(s) to filter results",
+        email_opts,
+        default=st.session_state.get("selected_emails", []),
+        key="email_filter"
+    )
+
+    selected_names = st.multiselect(
+        "Choose Name(s) to filter results",
+        name_opts,
+        default=st.session_state.get("selected_names", []),
+        key="name_filter"
+    )
+
+    st.session_state["selected_names"] = selected_names
+    st.session_state["selected_emails"] = selected_emails
+
+    if st.session_state["selected_emails"]:
+        display_result_df = filter_by_col(result_df, st.session_state["selected_emails"])
+        display_fall_df = filter_by_col(fall_df, st.session_state["selected_emails"])
+        del st.session_state["selected_names"]
+    elif st.session_state["selected_names"]:
+        display_result_df = filter_by_col(result_df, st.session_state['selected_names'], column_type="names")
+        display_fall_df = filter_by_col(fall_df, st.session_state['selected_names'], column_type="names")
+        del st.session_state["selected_emails"]
+    elif not show_all:
+        # More than 30 rows and no selection - show empty
+        display_result_df = pd.DataFrame()
+        display_fall_df = pd.DataFrame()
 
     # Display DataFrames
     if not display_result_df.empty or not display_fall_df.empty:
@@ -528,7 +555,7 @@ def main():
                 st.session_state["_logged"] = st.session_state["log_id"]
 
     elif not show_all and not st.session_state.get("selected_emails"):
-        st.info("Please select email(s) to view results and generate response.")
+        st.info("Please select email(s) or supplier name(s) to view results and generate response.")
 
     if st.button("Refresh App"):
         for key in list(st.session_state.keys()):
