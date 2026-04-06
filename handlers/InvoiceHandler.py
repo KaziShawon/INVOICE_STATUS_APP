@@ -42,7 +42,7 @@ class StatusTextGenerator:
         po_number: str
     ) -> str:
         # Return status message for a single PO record
-        company, order_type, _, status = po_record
+        company, order_type, po_number, _, _, status = po_record
         return f"PO Number: {po_number} from Company: {company} with Order Type: {order_type} has status: {status}."
 
 class InvoiceHandler:
@@ -282,7 +282,7 @@ class InvoiceHandler:
         if not unique_records:
             return pd.DataFrame(), f"PO Number(s): {valid_po_numbers} is not found.", False
 
-        if len(unique_records) > 1:
+        if len(unique_records) >= 1:
             # Fetch emails for suppliers in results
             email_df = pd.DataFrame()
 
@@ -297,9 +297,10 @@ class InvoiceHandler:
                     email_df = self._fetch_supplier_emails(supplier_codes_list, use_f4311=True)
                     f4311_df = self._merge_supplier_emails(f4311_df, email_df)
             
+            if len(unique_records) == 1:
+                return f4311_df, StatusTextGenerator.for_po(unique_records[0], valid_po_numbers), True
+            
             return f4311_df, '', True
-
-        return pd.DataFrame(), StatusTextGenerator.for_po(unique_records[0], valid_po_numbers), False
 
     def _no_record_message(
         self,
