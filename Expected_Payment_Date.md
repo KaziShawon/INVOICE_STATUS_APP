@@ -194,7 +194,7 @@ FROM e1_data;
 ### Example 1: Regular Payment
 ```
 Input:
-- GL Date: Monday, January 27, 2026
+- GL Date: Tuesday, January 27, 2026
 - Due Date: Wednesday, March 11, 2026
 - Today: Wednesday, February 18, 2026
 

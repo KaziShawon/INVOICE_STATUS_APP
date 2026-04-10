@@ -1,6 +1,7 @@
 import pandas as pd
 from typing import Any
 from dataclasses import dataclass
+from datetime import date, timedelta
 
 # Immutable class to hold constant invoice statuses
 @dataclass(frozen=True)
@@ -130,7 +131,7 @@ class InvoiceHandler:
         ):
             
             vouchers_with_null_payment = invoice_df.loc[null_payment_mask, 'Voucher'].dropna().unique().tolist()
-            expected_payment_df = self._fetch_expected_payment(vouchers_with_null_payment, invoice_df)
+            expected_payment_df = self._fetch_expected_payment(vouchers_with_null_payment)
 
             if not expected_payment_df.empty:        
                 # Update invoice_df with new payment dates
@@ -215,9 +216,74 @@ class InvoiceHandler:
         
         return result_df
     
-    def _fetch_expected_payment(self, voucher_numbers: list[str], old_df: pd.DataFrame) -> pd.DataFrame:
+    def _get_payment_date(self, next_thursday, reg_date, due_date, is_overdue):
+        '''
+        Robot Runs Every Wednesday to Process Invoices, Referred as rolling day.
+        Finance Team Processes Invoices Every Thursday, Referred as cutoff day.
+        Payment Date Provided to Vendor for the invoices in a week in Friday.
+        Payment Date Always will be after the due date.
+
+        Late GL Entry Logic:
+        --------------------
+                When GL date and Due Date sitautes in a week between the upcoming 
+                and previous rolling dates.
+        
+        Overdue Logic:
+        --------------
+                When the user request date (Current Date) is past the due date.
+
+        Regular Logic:
+        --------------
+                When user request date (Current Date) is before the due date.
+        
+        
+        Paremeters:
+            - next_thursday: Datetime format of next thursday from the currentdate
+            - reg_date: Datetime format of GL Date (Recorded Date)
+            - due_date: Datetime format of Due Date
+            - is_overdue: Boolean if Current Date past the due date
+        '''
+
+        DAYS_TO_NEXT_FRIDAY = {
+            "Mon": 4, "Tue": 3, "Wed": 2, "Thu": 1, "Fri": 7, "Sat": 6, "Sun": 5,
+        }
+
+        next_rolling_day = next_thursday - timedelta(days=1) # Rolling Date is Wednseday
+        prev_rolling_day = next_rolling_day - timedelta(days=7)
+
+        if (reg_date > prev_rolling_day and due_date > prev_rolling_day) and (reg_date < next_rolling_day and due_date < next_rolling_day):
+            # Condition For Late GL Entry, When GL and Due date situates in a span of week.
+            payment_date = next_rolling_day + timedelta(days=2) + timedelta(days=7)
+            # It will be paid 1 week later of the upcoming Friday
+            return payment_date
+
+        if is_overdue:
+            # Current Date is Past the Due Date
+            if next_rolling_day >= due_date:
+                # If the next rolling day after the due date
+                payment_date = next_thursday + timedelta(days=1)
+            else:
+                # Due Date is after the next rolling day
+                # Sanity Check - Logically overdue always
+                # Before the Next Rolling Day
+                payment_date = next_thursday + timedelta(days=1) + timedelta(days=7)
+        
+        else:
+            # Regular Payment Day: Current date < Due Date, and Due date < Next Rolling Day
+            payment_date = next_thursday + timedelta(days=1)
+
+
+        if payment_date <= due_date:
+            # Sanity Check. Payment Date Cannot be before or on the due date
+            # happens if request date before rolling date and due date is after
+            # the rolling date
+            return due_date + timedelta(days=DAYS_TO_NEXT_FRIDAY[due_date.strftime("%a")])
+
+        return payment_date
+    
+    def _fetch_expected_payment(self, voucher_numbers: list[str]):
         """
-        Fetch expected payment dates for vouchers with null payment dates.
+        Fetch base information for vouchers with null payment dates.
         
         Args:
             voucher_numbers: List of voucher numbers to fetch payment dates for
@@ -230,9 +296,20 @@ class InvoiceHandler:
         expected_payment_df = self.sf_conn.import_df_from_SF_query(query, params)
 
         # Return only necessary columns for update
-        if not expected_payment_df.empty and 'Payment Date' in expected_payment_df.columns:
-            return expected_payment_df[['Voucher', 'Payment Date']]
-        return pd.DataFrame(columns=['Voucher', 'Payment Date'])
+        if expected_payment_df.empty:
+            return pd.DataFrame(columns=["Voucher", "Payment Date"])
+        
+        expected_payment_df["Payment Date"] = expected_payment_df.apply(
+            lambda row: self._get_payment_date(
+                next_thursday = row["NEXT_THURSDAY"],
+                reg_date      = row["REG_DATE"],
+                due_date      = row["DUE_DATE"],
+                is_overdue    = row["IS_OVERDUE"],
+            ),
+            axis=1,
+        )
+
+        return expected_payment_df[["VOUCHER", "Payment Date"]].rename(columns={"VOUCHER": "Voucher"})
 
     def _process_invoice_df(
         self,
