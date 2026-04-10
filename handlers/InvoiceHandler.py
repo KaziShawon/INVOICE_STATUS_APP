@@ -251,7 +251,7 @@ class InvoiceHandler:
         next_rolling_day = next_thursday - timedelta(days=1) # Rolling Date is Wednseday
         prev_rolling_day = next_rolling_day - timedelta(days=7)
 
-        if (reg_date > prev_rolling_day and due_date > prev_rolling_day) and (reg_date < next_rolling_day and due_date < next_rolling_day):
+        if (prev_rolling_day < reg_date < next_rolling_day) and (prev_rolling_day < due_date < next_rolling_day):
             # Condition For Late GL Entry, When GL and Due date situates in a span of week.
             payment_date = next_rolling_day + timedelta(days=2) + timedelta(days=7)
             # It will be paid 1 week later of the upcoming Friday
