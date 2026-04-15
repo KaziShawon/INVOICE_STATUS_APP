@@ -265,13 +265,12 @@ class InvoiceHandler:
             else:
                 # Due Date is after the next rolling day
                 # Sanity Check - Logically overdue always
-                # Before the Next Rolling Day
+                # Before the Next Rolling Day (UNREACHABLE)
                 payment_date = next_thursday + timedelta(days=1) + timedelta(days=7)
         
         else:
-            # Regular Payment Day: Current date < Due Date, and Due date < Next Rolling Day
+            # Regular Payment Day
             payment_date = next_thursday + timedelta(days=1)
-
 
         if payment_date <= due_date:
             # Sanity Check. Payment Date Cannot be before or on the due date
