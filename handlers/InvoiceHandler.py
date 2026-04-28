@@ -225,16 +225,22 @@ class InvoiceHandler:
 
         Late GL Entry Logic:
         --------------------
-                When GL date and Due Date sitautes in a week between the upcoming 
-                and previous rolling dates.
+            When GL date and Due Date sitautes in a week between the upcoming 
+            and previous rolling dates.
+        
+        Enrollment Logic:
+        -----------------
+            When GL date is registered less than 7 days before the due date,
+            the invoice is not run by robot in advance and will be paid the
+            following Friday.
         
         Overdue Logic:
         --------------
-                When the user request date (Current Date) is past the due date.
+            When the user request date (Current Date) is past the due date.
 
         Regular Logic:
         --------------
-                When user request date (Current Date) is before the due date.
+            When user request date (Current Date) is before the due date.
         
         
         Paremeters:
@@ -255,6 +261,12 @@ class InvoiceHandler:
             # Condition For Late GL Entry, When GL and Due date situates in a span of week.
             payment_date = next_rolling_day + timedelta(days=2) + timedelta(days=7)
             # It will be paid 1 week later of the upcoming Friday
+            return payment_date
+        
+        if reg_date > (due_date - timedelta(days=7)):
+            # Invoice not enrolled at least 1 week before due date.
+            # Cannot be processed in current cycle even if the status is overdue.
+            payment_date = next_rolling_day + timedelta(days=2) + timedelta(days=7)
             return payment_date
 
         if is_overdue:
