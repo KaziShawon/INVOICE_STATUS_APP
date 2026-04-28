@@ -228,15 +228,11 @@ class InvoiceHandler:
             When GL date and Due Date sitautes in a week between the upcoming 
             and previous rolling dates.
         
-        Enrollment Logic:
-        -----------------
-            When GL date is registered less than 7 days before the due date,
-            the invoice is not run by robot in advance and will be paid the
-            following Friday.
-        
         Overdue Logic:
         --------------
             When the user request date (Current Date) is past the due date.
+            Invoice must be registered at least 7 days before the due date
+            (maturation period). If not, payment is delayed by 1 week.
 
         Regular Logic:
         --------------
@@ -262,12 +258,6 @@ class InvoiceHandler:
             payment_date = next_rolling_day + timedelta(days=2) + timedelta(days=7)
             # It will be paid 1 week later of the upcoming Friday
             return payment_date
-        
-        if reg_date > (due_date - timedelta(days=7)):
-            # Invoice not enrolled at least 1 week before due date.
-            # Cannot be processed in current cycle even if the status is overdue.
-            payment_date = next_rolling_day + timedelta(days=2) + timedelta(days=7)
-            return payment_date
 
         if is_overdue:
             # Current Date is Past the Due Date
@@ -279,6 +269,12 @@ class InvoiceHandler:
                 # Sanity Check - Logically overdue always
                 # Before the Next Rolling Day (UNREACHABLE)
                 payment_date = next_thursday + timedelta(days=1) + timedelta(days=7)
+            # Identify if the invoice is going to be matured after G/L date
+            is_matured = reg_date < (next_thursday - timedelta(days=7))
+            if not is_matured:
+                # Invoice was not registered 1 week before due date.
+                # Robot cannot process it in the current cycle — delay by 1 week.
+                payment_date = payment_date + timedelta(days=7)
         
         else:
             # Regular Payment Day
